@@ -1,0 +1,296 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class WarehouseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    width_m: float
+    depth_m: float
+    height_m: float
+
+
+class DockOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    bay_index: int
+    x: float
+    z: float
+    status: str
+    truck_id: int | None
+    version: int
+
+
+class StorageCellOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    zone: str
+    aisle: int
+    bay: int
+    level: int
+    x: float
+    y: float
+    z: float
+    occupied: bool
+
+
+class PalletOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    sku: str
+    sku_name: str
+    qty: int
+    status: str
+    cell_id: int | None
+    lot_number: str = "LOT-2026-A"
+    expiry_date: str | None = None
+    abc_class: str = "B"
+    frozen: bool = False
+    version: int
+    updated_at: datetime
+
+
+class TruckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    carrier: str
+    plate: str
+    status: str
+    dock_id: int | None
+    pallets_total: int
+    pallets_done: int
+    eta_minutes: int
+    version: int
+    updated_at: datetime
+
+
+class AsnNoticeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    supplier: str
+    sku: str
+    sku_name: str
+    expected_qty: int
+    received_qty: int
+    status: str
+    dock_id: int | None
+    pallet_id: int | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class OutboundOrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    customer: str
+    priority: str
+    sku: str
+    sku_name: str
+    qty: int
+    status: str
+    pallet_id: int | None
+    source_cell_code: str | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class StockMovementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    movement_type: str
+    pallet_code: str
+    sku: str
+    qty_delta: int
+    from_location: str
+    to_location: str
+    ref_code: str
+    created_at: datetime
+
+
+class AgvRobotOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    status: str
+    battery_pct: int
+    current_task: str
+    x: float
+    z: float
+    target_x: float
+    target_z: float
+    tasks_completed: int
+
+
+class AuditEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_id: str | None = None
+    event_type: str
+    entity_type: str
+    entity_id: int
+    payload: dict[str, Any]
+    created_at: datetime
+
+
+class KpiSummary(BaseModel):
+    total_cells: int
+    occupied_cells: int
+    occupancy_pct: float
+    free_docks: int
+    total_docks: int
+    active_trucks: int
+    total_units: int
+
+
+class LivePatchPayload(BaseModel):
+    pallet: PalletOut | None = None
+    cells: list[StorageCellOut] | None = None
+    dock: DockOut | None = None
+    truck: TruckOut | None = None
+    asn: AsnNoticeOut | None = None
+    order: OutboundOrderOut | None = None
+    movement: StockMovementOut | None = None
+    agvs: list[AgvRobotOut] | None = None
+    kpis: KpiSummary
+
+
+class WarehouseSnapshot(BaseModel):
+    warehouse: WarehouseOut
+    docks: list[DockOut]
+    cells: list[StorageCellOut]
+    pallets: list[PalletOut]
+    trucks: list[TruckOut]
+    agvs: list[AgvRobotOut]
+    asn_notices: list[AsnNoticeOut]
+    outbound_orders: list[OutboundOrderOut]
+    stock_movements: list[StockMovementOut]
+    audit_events: list[AuditEventOut]
+    kpis: KpiSummary
+
+
+class PalletMoveRequest(BaseModel):
+    target_cell_id: int
+    expected_version: int = Field(ge=1)
+
+
+class PalletFreezeRequest(BaseModel):
+    frozen: bool
+    expected_version: int = Field(ge=1)
+
+
+class PalletAdjustRequest(BaseModel):
+    new_qty: int = Field(ge=1, le=200)
+    expected_version: int = Field(ge=1)
+
+
+class DockAssignRequest(BaseModel):
+    truck_id: int
+    expected_version: int = Field(ge=1)
+
+
+class DockActionRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
+class TruckCreateRequest(BaseModel):
+    carrier: str = Field(min_length=2, max_length=64)
+    plate: str = Field(min_length=3, max_length=32)
+    pallets_total: int = Field(default=12, ge=1, le=40)
+
+
+class TruckAdvanceRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
+class AsnCreateRequest(BaseModel):
+    supplier: str = Field(min_length=2, max_length=96)
+    sku: str = Field(min_length=3, max_length=32)
+    sku_name: str = Field(min_length=2, max_length=96)
+    expected_qty: int = Field(default=20, ge=1, le=100)
+
+
+class AsnActionRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
+class OrderCreateRequest(BaseModel):
+    customer: str = Field(min_length=2, max_length=96)
+    priority: Literal["normal", "urgent"] = "normal"
+    sku: str = Field(min_length=3, max_length=32)
+    qty: int = Field(default=5, ge=1, le=50)
+
+
+class OrderActionRequest(BaseModel):
+    expected_version: int = Field(ge=1)
+
+
+class ZoneUtilization(BaseModel):
+    zone: str
+    total_cells: int
+    occupied_cells: int
+    pct: float
+    units: int
+
+
+class AbcBreakdown(BaseModel):
+    abc_class: str
+    pallets: int
+    units: int
+    pct_units: float
+
+
+class AnalyticsOverview(BaseModel):
+    zones: list[ZoneUtilization]
+    abc: list[AbcBreakdown]
+    asn_counts: dict[str, int]
+    order_counts: dict[str, int]
+    frozen_pallets: int
+    agv_active: int
+    agv_total: int
+    agv_tasks_total: int
+    movements_total: int
+
+
+class FailureSimRequest(BaseModel):
+    scenario: Literal["peak_wave", "dock_fault", "agv_dispatch"]
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok", "degraded"]
+    postgres: str
+    redis: str
+    kafka: str
+    worker: str
+    outbox_pending: int
