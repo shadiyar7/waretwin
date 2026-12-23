@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .auth import hash_password
 from .models import (
     AgvRobot,
     AsnNotice,
@@ -12,7 +13,9 @@ from .models import (
     Pallet,
     StockMovement,
     StorageCell,
+    Tenant,
     Truck,
+    User,
     Warehouse,
 )
 
@@ -42,56 +45,11 @@ async def seed_if_empty(session: AsyncSession) -> None:
     await session.flush()
 
     trucks = [
-        Truck(
-            warehouse_id=wh.id,
-            code="TRK-401",
-            carrier="Nordic Logistics",
-            plate="KZ 741 AA 02",
-            status="unloading",
-            pallets_total=12,
-            pallets_done=7,
-            eta_minutes=0,
-        ),
-        Truck(
-            warehouse_id=wh.id,
-            code="TRK-402",
-            carrier="Steppe Freight",
-            plate="KZ 208 BB 01",
-            status="docked",
-            pallets_total=16,
-            pallets_done=0,
-            eta_minutes=0,
-        ),
-        Truck(
-            warehouse_id=wh.id,
-            code="TRK-403",
-            carrier="SilkRoad Express",
-            plate="KZ 519 CC 02",
-            status="en_route",
-            pallets_total=14,
-            pallets_done=0,
-            eta_minutes=8,
-        ),
-        Truck(
-            warehouse_id=wh.id,
-            code="TRK-404",
-            carrier="ColdChain Pro",
-            plate="KZ 883 DD 05",
-            status="en_route",
-            pallets_total=10,
-            pallets_done=0,
-            eta_minutes=14,
-        ),
-        Truck(
-            warehouse_id=wh.id,
-            code="TRK-405",
-            carrier="Atlas Cargo",
-            plate="KZ 104 EE 02",
-            status="en_route",
-            pallets_total=18,
-            pallets_done=0,
-            eta_minutes=22,
-        ),
+        Truck(warehouse_id=wh.id, code="TRK-401", carrier="Nordic Logistics", plate="KZ 741 AA 02", status="unloading", pallets_total=12, pallets_done=7, eta_minutes=0),
+        Truck(warehouse_id=wh.id, code="TRK-402", carrier="Steppe Freight", plate="KZ 208 BB 01", status="docked", pallets_total=16, pallets_done=0, eta_minutes=0),
+        Truck(warehouse_id=wh.id, code="TRK-403", carrier="SilkRoad Express", plate="KZ 519 CC 02", status="en_route", pallets_total=14, pallets_done=0, eta_minutes=8),
+        Truck(warehouse_id=wh.id, code="TRK-404", carrier="ColdChain Pro", plate="KZ 883 DD 05", status="en_route", pallets_total=10, pallets_done=0, eta_minutes=14),
+        Truck(warehouse_id=wh.id, code="TRK-405", carrier="Atlas Cargo", plate="KZ 104 EE 02", status="en_route", pallets_total=18, pallets_done=0, eta_minutes=22),
     ]
     session.add_all(trucks)
     await session.flush()
@@ -109,16 +67,7 @@ async def seed_if_empty(session: AsyncSession) -> None:
             truck_id = trucks[1].id
         elif idx == 5:
             status = "maintenance"
-        dock = Dock(
-            warehouse_id=wh.id,
-            code=f"D-{idx:02d}",
-            bay_index=idx,
-            x=dx,
-            z=16.0,
-            status=status,
-            truck_id=truck_id,
-        )
-        docks.append(dock)
+        docks.append(Dock(warehouse_id=wh.id, code=f"D-{idx:02d}", bay_index=idx, x=dx, z=16.0, status=status, truck_id=truck_id))
     session.add_all(docks)
     await session.flush()
 
@@ -184,6 +133,7 @@ async def seed_if_empty(session: AsyncSession) -> None:
             event_type="system.seeded",
             entity_type="warehouse",
             entity_id=wh.id,
+            actor_username="system",
             payload={
                 "warehouse": wh.code,
                 "cells": len(cells),
@@ -202,13 +152,9 @@ async def seed_enterprise_data(session: AsyncSession) -> None:
         return
 
     pallets = list(await session.scalars(select(Pallet).where(Pallet.warehouse_id == wh.id).order_by(Pallet.id)))
-    cells = {
-        c.id: c
-        for c in await session.scalars(select(StorageCell).where(StorageCell.warehouse_id == wh.id))
-    }
+    cells = {c.id: c for c in await session.scalars(select(StorageCell).where(StorageCell.warehouse_id == wh.id))}
     docks = list(await session.scalars(select(Dock).where(Dock.warehouse_id == wh.id).order_by(Dock.bay_index)))
 
-    # Backfill ABC/lot/expiry/frozen on existing pallets if they still have initial defaults
     if pallets and all(p.lot_number == "LOT-2026-A" and not p.frozen for p in pallets):
         for idx, p in enumerate(pallets):
             p.abc_class = "A" if idx % 6 in (0, 2) else ("B" if idx % 6 in (1, 3, 5) else "C")
@@ -222,54 +168,10 @@ async def seed_enterprise_data(session: AsyncSession) -> None:
     if not agv_count:
         session.add_all(
             [
-                AgvRobot(
-                    warehouse_id=wh.id,
-                    code="AGV-01",
-                    status="carrying",
-                    battery_pct=88,
-                    current_task="Отбор заказа ORD-3002",
-                    x=-14.2,
-                    z=10.0,
-                    target_x=-14.2,
-                    target_z=-4.5,
-                    tasks_completed=19,
-                ),
-                AgvRobot(
-                    warehouse_id=wh.id,
-                    code="AGV-02",
-                    status="idle",
-                    battery_pct=95,
-                    current_task="Ожидание в аллее B",
-                    x=0.0,
-                    z=11.0,
-                    target_x=0.0,
-                    target_z=11.0,
-                    tasks_completed=24,
-                ),
-                AgvRobot(
-                    warehouse_id=wh.id,
-                    code="AGV-03",
-                    status="carrying",
-                    battery_pct=73,
-                    current_task="Размещение паллеты в зону C",
-                    x=14.2,
-                    z=8.5,
-                    target_x=14.2,
-                    target_z=-2.0,
-                    tasks_completed=31,
-                ),
-                AgvRobot(
-                    warehouse_id=wh.id,
-                    code="AGV-04",
-                    status="charging",
-                    battery_pct=34,
-                    current_task="Зарядка у рампы D-02",
-                    x=-7.0,
-                    z=12.8,
-                    target_x=-7.0,
-                    target_z=12.8,
-                    tasks_completed=14,
-                ),
+                AgvRobot(warehouse_id=wh.id, code="AGV-01", status="carrying", battery_pct=88, current_task="Отбор заказа ORD-3002", x=-14.2, z=10.0, target_x=-14.2, target_z=-4.5, tasks_completed=19),
+                AgvRobot(warehouse_id=wh.id, code="AGV-02", status="idle", battery_pct=95, current_task="Ожидание в аллее B", x=0.0, z=11.0, target_x=0.0, target_z=11.0, tasks_completed=24),
+                AgvRobot(warehouse_id=wh.id, code="AGV-03", status="carrying", battery_pct=73, current_task="Размещение паллеты в зону C", x=14.2, z=8.5, target_x=14.2, target_z=-2.0, tasks_completed=31),
+                AgvRobot(warehouse_id=wh.id, code="AGV-04", status="charging", battery_pct=34, current_task="Зарядка у рампы D-02", x=-7.0, z=12.8, target_x=-7.0, target_z=12.8, tasks_completed=14),
             ]
         )
 
@@ -280,66 +182,18 @@ async def seed_enterprise_data(session: AsyncSession) -> None:
         first_pal = pallets[0].id if pallets else None
         session.add_all(
             [
-                AsnNotice(
-                    warehouse_id=wh.id,
-                    code="ASN-2001",
-                    supplier="Samsung Display Korea",
-                    sku="SKU-101",
-                    sku_name="OLED Дисплеи 55\"",
-                    expected_qty=24,
-                    received_qty=0,
-                    status="arrived",
-                    dock_id=dock1,
-                ),
-                AsnNotice(
-                    warehouse_id=wh.id,
-                    code="ASN-2002",
-                    supplier="ThermoPharma Europe",
-                    sku="SKU-309",
-                    sku_name="Вакцина ThermoCold",
-                    expected_qty=18,
-                    received_qty=0,
-                    status="arrived",
-                    dock_id=dock3,
-                ),
-                AsnNotice(
-                    warehouse_id=wh.id,
-                    code="ASN-2003",
-                    supplier="Dell Enterprise Supply",
-                    sku="SKU-204",
-                    sku_name="Серверные стойки 42U",
-                    expected_qty=12,
-                    received_qty=0,
-                    status="expected",
-                ),
-                AsnNotice(
-                    warehouse_id=wh.id,
-                    code="ASN-2004",
-                    supplier="CATL Battery Co.",
-                    sku="SKU-625",
-                    sku_name="Литий-ионные АКБ 48V",
-                    expected_qty=30,
-                    received_qty=0,
-                    status="expected",
-                ),
-                AsnNotice(
-                    warehouse_id=wh.id,
-                    code="ASN-2005",
-                    supplier="Almaty Pack Ltd",
-                    sku="SKU-518",
-                    sku_name="Гофротара и стрейч-плёнка",
-                    expected_qty=28,
-                    received_qty=28,
-                    status="putaway_done",
-                    dock_id=dock1,
-                    pallet_id=first_pal,
-                ),
+                AsnNotice(warehouse_id=wh.id, code="ASN-2001", supplier="Samsung Display Korea", sku="SKU-101", sku_name="OLED Дисплеи 55\"", expected_qty=24, received_qty=0, status="arrived", dock_id=dock1),
+                AsnNotice(warehouse_id=wh.id, code="ASN-2002", supplier="ThermoPharma Europe", sku="SKU-309", sku_name="Вакцина ThermoCold", expected_qty=18, received_qty=0, status="arrived", dock_id=dock3),
+                AsnNotice(warehouse_id=wh.id, code="ASN-2003", supplier="Dell Enterprise Supply", sku="SKU-204", sku_name="Серверные стойки 42U", expected_qty=12, received_qty=0, status="expected"),
+                AsnNotice(warehouse_id=wh.id, code="ASN-2004", supplier="CATL Battery Co.", sku="SKU-625", sku_name="Литий-ионные АКБ 48V", expected_qty=30, received_qty=0, status="expected"),
+                AsnNotice(warehouse_id=wh.id, code="ASN-2005", supplier="Almaty Pack Ltd", sku="SKU-518", sku_name="Гофротара и стрейч-плёнка", expected_qty=28, received_qty=28, status="putaway_done", dock_id=dock1, pallet_id=first_pal),
             ]
         )
 
     order_count = await session.scalar(select(func.count()).select_from(OutboundOrder))
     if not order_count and pallets:
         unfrozen = [p for p in pallets if not p.frozen] or pallets
+
         def cell_code_of(pal: Pallet) -> str:
             c = cells.get(pal.cell_id) if pal.cell_id else None
             return c.code if c else "STAGE"
@@ -406,6 +260,65 @@ async def seed_enterprise_data(session: AsyncSession) -> None:
                     to_location="QUARANTINE",
                     ref_code="QC-104",
                 ),
+            ]
+        )
+
+    await session.commit()
+
+
+async def seed_business_core(session: AsyncSession) -> None:
+    tenant_count = await session.scalar(select(func.count()).select_from(Tenant))
+    if not tenant_count:
+        tenants = [
+            Tenant(code="KASPI", name="Kaspi Retail Hub", storage_rate_per_pallet_day=450.0, handling_fee_per_op=180.0),
+            Tenant(code="PHARMA", name="MedCold Pharma", storage_rate_per_pallet_day=750.0, handling_fee_per_op=250.0),
+            Tenant(code="TECH", name="TechnoDistro KZ", storage_rate_per_pallet_day=520.0, handling_fee_per_op=200.0),
+        ]
+        session.add_all(tenants)
+        await session.flush()
+    else:
+        tenants = list(await session.scalars(select(Tenant).order_by(Tenant.id)))
+
+    tenant_by_code = {t.code: t for t in tenants}
+    kaspi_id = tenant_by_code["KASPI"].id
+    pharma_id = tenant_by_code["PHARMA"].id
+    tech_id = tenant_by_code["TECH"].id
+
+    pallets = list(await session.scalars(select(Pallet).order_by(Pallet.id)))
+    for idx, p in enumerate(pallets):
+        if p.tenant_id is None:
+            if p.sku in ("SKU-309", "SKU-412"):
+                p.tenant_id = pharma_id
+            elif p.sku in ("SKU-204", "SKU-625"):
+                p.tenant_id = tech_id
+            else:
+                p.tenant_id = kaspi_id if idx % 2 == 0 else tech_id
+
+    for a in await session.scalars(select(AsnNotice).where(AsnNotice.tenant_id.is_(None))):
+        if a.sku in ("SKU-309", "SKU-412"):
+            a.tenant_id = pharma_id
+        elif a.sku in ("SKU-204", "SKU-625"):
+            a.tenant_id = tech_id
+        else:
+            a.tenant_id = kaspi_id
+
+    for o in await session.scalars(select(OutboundOrder).where(OutboundOrder.tenant_id.is_(None))):
+        if o.sku in ("SKU-309", "SKU-412"):
+            o.tenant_id = pharma_id
+        else:
+            o.tenant_id = kaspi_id
+
+    for m in await session.scalars(select(StockMovement).where(StockMovement.tenant_id.is_(None))):
+        m.tenant_id = pharma_id if m.sku in ("SKU-309", "SKU-412") else kaspi_id
+
+    user_count = await session.scalar(select(func.count()).select_from(User))
+    if not user_count:
+        session.add_all(
+            [
+                User(username="admin", full_name="Администратор WMS", password_hash=hash_password("admin123"), role="admin", tenant_id=None),
+                User(username="dispatcher", full_name="Диспетчер двора", password_hash=hash_password("disp123"), role="dispatcher", tenant_id=None),
+                User(username="operator", full_name="Кладовщик ТСД", password_hash=hash_password("oper123"), role="operator", tenant_id=None),
+                User(username="client", full_name="Кабинет Kaspi Retail", password_hash=hash_password("client123"), role="client", tenant_id=kaspi_id),
             ]
         )
 

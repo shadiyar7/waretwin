@@ -13,9 +13,10 @@ from .db import async_session_factory, engine
 from .events import live_hub
 from .logging_config import configure_logging, request_id_var
 from .metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS_TOTAL
+from .routers.auth import router as auth_router
 from .routers.operations import router as operations_router
 from .routers.warehouse import router as warehouse_router
-from .seed import seed_enterprise_data, seed_if_empty
+from .seed import seed_business_core, seed_enterprise_data, seed_if_empty
 
 configure_logging()
 logger = logging.getLogger("waretwin.api")
@@ -27,6 +28,7 @@ async def lifespan(_app: FastAPI):
     async with async_session_factory() as session:
         await seed_if_empty(session)
         await seed_enterprise_data(session)
+        await seed_business_core(session)
 
     await live_hub.start()
     try:
@@ -73,5 +75,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(warehouse_router)
 app.include_router(operations_router)

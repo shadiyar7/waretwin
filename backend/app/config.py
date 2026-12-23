@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     worker_heartbeat_key: str = "waretwin:worker:heartbeat"
     outbox_poll_interval_sec: float = 0.25
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    jwt_secret: str = "waretwin-dev-secret-change-in-prod"
+    jwt_expire_hours: int = 24
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -172,8 +172,10 @@ export const useWarehouseStore = defineStore('warehouse', () => {
 
   function connectWs() {
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
+    const token = localStorage.getItem('waretwin_jwt')
+    if (!token) return
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const url = `${proto}//${window.location.host}/ws/warehouse`
+    const url = `${proto}//${window.location.host}/ws/warehouse?token=${encodeURIComponent(token)}`
     ws = new WebSocket(url)
 
     ws.onopen = () => {

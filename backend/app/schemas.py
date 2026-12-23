@@ -6,6 +6,46 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class TenantOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    storage_rate_per_pallet_day: float
+    handling_fee_per_op: float
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    full_name: str
+    role: str
+    tenant_id: int | None = None
+    is_active: bool
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=2, max_length=64)
+    password: str = Field(min_length=3, max_length=128)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class UserCreateRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    full_name: str = Field(min_length=2, max_length=128)
+    password: str = Field(min_length=4, max_length=128)
+    role: Literal["admin", "manager", "dispatcher", "operator", "client"] = "operator"
+    tenant_id: int | None = None
+
+
 class WarehouseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -58,6 +98,7 @@ class PalletOut(BaseModel):
     qty: int
     status: str
     cell_id: int | None
+    tenant_id: int | None = None
     lot_number: str = "LOT-2026-A"
     expiry_date: str | None = None
     abc_class: str = "B"
@@ -97,6 +138,7 @@ class AsnNoticeOut(BaseModel):
     status: str
     dock_id: int | None
     pallet_id: int | None
+    tenant_id: int | None = None
     version: int
     created_at: datetime
     updated_at: datetime
@@ -116,6 +158,7 @@ class OutboundOrderOut(BaseModel):
     status: str
     pallet_id: int | None
     source_cell_code: str | None
+    tenant_id: int | None = None
     version: int
     created_at: datetime
     updated_at: datetime
@@ -133,6 +176,7 @@ class StockMovementOut(BaseModel):
     from_location: str
     to_location: str
     ref_code: str
+    tenant_id: int | None = None
     created_at: datetime
 
 
@@ -160,6 +204,7 @@ class AuditEventOut(BaseModel):
     event_type: str
     entity_type: str
     entity_id: int
+    actor_username: str | None = None
     payload: dict[str, Any]
     created_at: datetime
 

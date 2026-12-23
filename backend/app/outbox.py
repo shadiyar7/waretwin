@@ -74,12 +74,14 @@ def enqueue_outbox(
     entity_id: int,
     payload: dict[str, Any],
     patch: dict[str, Any],
+    actor_username: str | None = None,
 ) -> OutboxEvent:
     ev = OutboxEvent(
         event_id=str(uuid.uuid4()),
         event_type=event_type,
         entity_type=entity_type,
         entity_id=entity_id,
+        actor_username=actor_username,
         payload=payload,
         patch=patch,
         status="pending",

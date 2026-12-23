@@ -14,6 +14,30 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    storage_rate_per_pallet_day: Mapped[float] = mapped_column(Float, nullable=False, default=450.0)
+    handling_fee_per_op: Mapped[float] = mapped_column(Float, nullable=False, default=180.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    full_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    role: Mapped[str] = mapped_column(String(24), nullable=False, default="operator")
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class Warehouse(Base):
     __tablename__ = "warehouses"
 
@@ -83,6 +107,7 @@ class Pallet(Base):
     qty: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="stored")
     cell_id: Mapped[int | None] = mapped_column(ForeignKey("storage_cells.id", ondelete="SET NULL"), unique=True, nullable=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
     lot_number: Mapped[str] = mapped_column(String(32), nullable=False, default="LOT-2026-A")
     expiry_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
     abc_class: Mapped[str] = mapped_column(String(4), nullable=False, default="B")
@@ -105,6 +130,7 @@ class AsnNotice(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="expected")
     dock_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pallet_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -124,6 +150,7 @@ class OutboundOrder(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="new")
     pallet_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_cell_code: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -141,6 +168,7 @@ class StockMovement(Base):
     from_location: Mapped[str] = mapped_column(String(32), nullable=False)
     to_location: Mapped[str] = mapped_column(String(32), nullable=False)
     ref_code: Mapped[str] = mapped_column(String(32), nullable=False, default="-")
+    tenant_id: Mapped[int | None] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -168,6 +196,7 @@ class AuditEvent(Base):
     event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
     entity_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -181,6 +210,7 @@ class OutboxEvent(Base):
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
     entity_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     patch: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)

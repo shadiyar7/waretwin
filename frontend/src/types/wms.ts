@@ -1,3 +1,26 @@
+export interface Tenant {
+  id: number
+  code: string
+  name: string
+  storage_rate_per_pallet_day: number
+  handling_fee_per_op: number
+}
+
+export interface User {
+  id: number
+  username: string
+  full_name: string
+  role: 'admin' | 'manager' | 'dispatcher' | 'operator' | 'client' | string
+  tenant_id: number | null
+  is_active: boolean
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: string
+  user: User
+}
+
 export interface WarehouseInfo {
   id: number
   code: string
@@ -42,6 +65,7 @@ export interface Pallet {
   qty: number
   status: string
   cell_id: number | null
+  tenant_id?: number | null
   lot_number: string
   expiry_date: string | null
   abc_class: 'A' | 'B' | 'C' | string
@@ -132,6 +156,7 @@ export interface AuditEvent {
   event_type: string
   entity_type: string
   entity_id: number
+  actor_username?: string | null
   payload: Record<string, unknown>
   created_at: string
 }

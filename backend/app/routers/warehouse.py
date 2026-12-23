@@ -6,6 +6,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import desc, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..auth import decode_access_token, get_current_user, require_roles
 from ..db import get_db
 from ..events import live_hub
 from ..models import (
@@ -19,6 +20,7 @@ from ..models import (
     StockMovement,
     StorageCell,
     Truck,
+    User,
     Warehouse,
 )
 from ..outbox import compute_kpis, enqueue_outbox, get_idempotency_record, save_idempotency
@@ -113,11 +115,25 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
 
 
 @router.get("/api/v1/warehouse/snapshot", response_model=WarehouseSnapshot, tags=["warehouse"])
-async def get_snapshot(db: AsyncSession = Depends(get_db)) -> WarehouseSnapshot:
+async def get_snapshot(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> WarehouseSnapshot:
     wh = await _get_warehouse(db)
     docks = list(await db.scalars(select(Dock).where(Dock.warehouse_id == wh.id).order_by(Dock.bay_index)))
     cells = list(await db.scalars(select(StorageCell).where(StorageCell.warehouse_id == wh.id).order_by(StorageCell.code)))
-    pallets = list(await db.scalars(select(Pallet).where(Pallet.warehouse_id == wh.id).order_by(Pallet.code)))
+    pallets_stmt = select(Pallet).where(Pallet.warehouse_id == wh.id).order_by(Pallet.code)
+    asns_stmt = select(AsnNotice).where(AsnNotice.warehouse_id == wh.id).order_by(desc(AsnNotice.id))
+    orders_stmt = select(OutboundOrder).where(OutboundOrder.warehouse_id == wh.id).order_by(desc(OutboundOrder.id))
+    moves_stmt = select(StockMovement).where(StockMovement.warehouse_id == wh.id).order_by(desc(StockMovement.id)).limit(30)
+
+    if user.role == "client":
+        pallets_stmt = pallets_stmt.where(Pallet.tenant_id == user.tenant_id)
+        asns_stmt = asns_stmt.where(AsnNotice.tenant_id == user.tenant_id)
+        orders_stmt = orders_stmt.where(OutboundOrder.tenant_id == user.tenant_id)
+        moves_stmt = moves_stmt.where(StockMovement.tenant_id == user.tenant_id)
+
+    pallets = list(await db.scalars(pallets_stmt))
     trucks = list(
         await db.scalars(
             select(Truck)
@@ -126,18 +142,9 @@ async def get_snapshot(db: AsyncSession = Depends(get_db)) -> WarehouseSnapshot:
         )
     )
     agvs = list(await db.scalars(select(AgvRobot).where(AgvRobot.warehouse_id == wh.id).order_by(AgvRobot.code)))
-    asns = list(await db.scalars(select(AsnNotice).where(AsnNotice.warehouse_id == wh.id).order_by(desc(AsnNotice.id))))
-    orders = list(
-        await db.scalars(select(OutboundOrder).where(OutboundOrder.warehouse_id == wh.id).order_by(desc(OutboundOrder.id)))
-    )
-    movements = list(
-        await db.scalars(
-            select(StockMovement)
-            .where(StockMovement.warehouse_id == wh.id)
-            .order_by(desc(StockMovement.id))
-            .limit(30)
-        )
-    )
+    asns = list(await db.scalars(asns_stmt))
+    orders = list(await db.scalars(orders_stmt))
+    movements = list(await db.scalars(moves_stmt))
     audits = list(await db.scalars(select(AuditEvent).order_by(desc(AuditEvent.id)).limit(25)))
     kpis = await compute_kpis(db, wh.id)
 
@@ -162,6 +169,7 @@ async def move_pallet(
     body: PalletMoveRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher", "operator")),
     db: AsyncSession = Depends(get_db),
 ) -> PalletOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -222,6 +230,7 @@ async def move_pallet(
         from_location=from_code,
         to_location=target_cell.code,
         ref_code="MANUAL-MOVE",
+        tenant_id=pallet.tenant_id,
     )
     db.add(movement)
 
@@ -244,6 +253,7 @@ async def move_pallet(
         event_type="pallet.moved",
         entity_type="pallet",
         entity_id=pallet.id,
+        actor_username=user.username,
         payload={
             "pallet_code": pallet.code,
             "sku": pallet.sku,
@@ -273,6 +283,7 @@ async def assign_dock(
     body: DockAssignRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> DockOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -316,6 +327,7 @@ async def assign_dock(
         event_type="dock.assigned",
         entity_type="dock",
         entity_id=dock.id,
+        actor_username=user.username,
         payload={
             "dock_code": dock.code,
             "truck_id": truck.id,
@@ -342,6 +354,7 @@ async def release_dock(
     body: DockActionRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> DockOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -385,6 +398,7 @@ async def release_dock(
         event_type="dock.released",
         entity_type="dock",
         entity_id=dock.id,
+        actor_username=user.username,
         payload={
             "dock_code": dock.code,
             "truck_code": released_truck.code if released_truck else None,
@@ -411,6 +425,7 @@ async def toggle_dock_maintenance(
     body: DockActionRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> DockOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -440,6 +455,7 @@ async def toggle_dock_maintenance(
         event_type="dock.maintenance_toggled",
         entity_type="dock",
         entity_id=dock.id,
+        actor_username=user.username,
         payload={
             "dock_code": dock.code,
             "status": dock.status,
@@ -464,6 +480,7 @@ async def dispatch_truck(
     body: TruckCreateRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> TruckOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -496,6 +513,7 @@ async def dispatch_truck(
         event_type="truck.dispatched",
         entity_type="truck",
         entity_id=truck.id,
+        actor_username=user.username,
         payload={
             "truck_code": truck.code,
             "carrier": truck.carrier,
@@ -521,6 +539,7 @@ async def advance_truck(
     body: TruckAdvanceRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> TruckOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -585,6 +604,7 @@ async def advance_truck(
         event_type="truck.updated",
         entity_type="truck",
         entity_id=truck.id,
+        actor_username=user.username,
         payload={
             "truck_code": truck.code,
             "status": truck.status,
@@ -607,6 +627,16 @@ async def advance_truck(
 
 @router.websocket("/ws/warehouse")
 async def warehouse_ws(websocket: WebSocket) -> None:
+    token = websocket.query_params.get("token")
+    if not token:
+        await websocket.close(code=4401)
+        return
+    try:
+        decode_access_token(token)
+    except HTTPException:
+        await websocket.close(code=4401)
+        return
+
     await live_hub.ws_manager.connect(websocket)
     try:
         await websocket.send_json({"event_type": "ws.connected", "payload": {"message": "WebSocket подключен к Redis Pub/Sub"}})

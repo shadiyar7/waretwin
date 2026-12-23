@@ -31,11 +31,22 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     'Content-Type': 'application/json',
     ...((init?.headers as Record<string, string>) ?? {}),
   }
+  const token = localStorage.getItem('waretwin_jwt')
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`
+  }
   if (method !== 'GET' && method !== 'HEAD' && !headers['Idempotency-Key']) {
     headers['Idempotency-Key'] = makeIdempotencyKey()
   }
 
   const res = await fetch(url, { ...init, headers })
+  if (res.status === 401 && url !== '/api/v1/auth/login') {
+    localStorage.removeItem('waretwin_jwt')
+    localStorage.removeItem('waretwin_user')
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login'
+    }
+  }
   if (!res.ok) {
     let detail = `HTTP ${res.status}`
     try {

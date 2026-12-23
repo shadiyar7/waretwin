@@ -33,11 +33,14 @@ function formatTime(iso: string) {
         class="rounded-xl bg-white/70 border border-slate-200/70 px-2.5 py-1.5 text-[11px] leading-snug"
       >
         <div class="flex items-center justify-between gap-2 text-slate-400 font-mono text-[10px]">
-          <span class="text-blue-700 font-semibold">{{ ev.event_type }}</span>
-          <span>{{ formatTime(ev.created_at) }}</span>
+          <span class="text-blue-700 font-semibold truncate">{{ ev.event_type }}</span>
+          <span class="shrink-0">{{ formatTime(ev.created_at) }}</span>
         </div>
         <div class="text-slate-700 mt-0.5">
           {{ (ev.payload?.message as string) || `${ev.entity_type} #${ev.entity_id}` }}
+        </div>
+        <div v-if="ev.actor_username" class="text-[10px] text-slate-400 mt-0.5 font-mono">
+          actor: {{ ev.actor_username }}
         </div>
       </div>
     </div>

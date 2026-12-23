@@ -1,8 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { public: true },
+    },
     {
       path: '/',
       name: 'control-tower',
@@ -34,6 +41,17 @@ const router = createRouter({
       component: () => import('../views/MobileTsdView.vue'),
     },
   ],
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (!to.meta.public && !auth.isAuthenticated) {
+    return { path: '/login' }
+  }
+  if (to.path === '/login' && auth.isAuthenticated) {
+    return { path: '/' }
+  }
+  return true
 })
 
 export default router

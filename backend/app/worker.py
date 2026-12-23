@@ -129,6 +129,7 @@ class WarehouseWorker:
                                     "event_type": row.event_type,
                                     "entity_type": row.entity_type,
                                     "entity_id": row.entity_id,
+                                    "actor_username": row.actor_username,
                                     "payload": row.payload,
                                     "patch": row.patch,
                                     "created_at": row.created_at.isoformat(),
@@ -173,6 +174,7 @@ class WarehouseWorker:
             event_type = str(envelope["event_type"])
             entity_type = str(envelope["entity_type"])
             entity_id = int(envelope["entity_id"])
+            actor_username = envelope.get("actor_username")
             payload = envelope.get("payload") or {}
             patch = envelope.get("patch") or {}
         except Exception as exc:
@@ -191,6 +193,7 @@ class WarehouseWorker:
                         event_type=event_type,
                         entity_type=entity_type,
                         entity_id=entity_id,
+                        actor_username=actor_username,
                         payload=payload,
                         created_at=created_at,
                     )
@@ -216,6 +219,7 @@ class WarehouseWorker:
                         "event_type": event_type,
                         "entity_type": entity_type,
                         "entity_id": entity_id,
+                        "actor_username": actor_username,
                         "payload": payload,
                         "created_at": audit_created_at.isoformat(),
                     },

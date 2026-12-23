@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..auth import get_current_user, require_roles
 from ..db import get_db
 from ..models import (
     AgvRobot,
@@ -15,6 +16,7 @@ from ..models import (
     StockMovement,
     StorageCell,
     Truck,
+    User,
     Warehouse,
 )
 from ..outbox import compute_kpis, enqueue_outbox, save_idempotency
@@ -50,6 +52,7 @@ async def freeze_pallet(
     body: PalletFreezeRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher", "operator")),
     db: AsyncSession = Depends(get_db),
 ) -> PalletOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -80,6 +83,7 @@ async def freeze_pallet(
         from_location=loc,
         to_location="QUARANTINE" if body.frozen else loc,
         ref_code="QC-HOLD" if body.frozen else "QC-RELEASE",
+        tenant_id=pallet.tenant_id,
     )
     db.add(movement)
     await db.flush()
@@ -98,6 +102,7 @@ async def freeze_pallet(
         event_type="pallet.frozen",
         entity_type="pallet",
         entity_id=pallet.id,
+        actor_username=user.username,
         payload={
             "pallet_code": pallet.code,
             "frozen": pallet.frozen,
@@ -123,6 +128,7 @@ async def adjust_pallet_qty(
     body: PalletAdjustRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher", "operator")),
     db: AsyncSession = Depends(get_db),
 ) -> PalletOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -154,6 +160,7 @@ async def adjust_pallet_qty(
         from_location=loc,
         to_location=loc,
         ref_code="INV-ADJ",
+        tenant_id=pallet.tenant_id,
     )
     db.add(movement)
     await db.flush()
@@ -172,6 +179,7 @@ async def adjust_pallet_qty(
         event_type="pallet.adjusted",
         entity_type="pallet",
         entity_id=pallet.id,
+        actor_username=user.username,
         payload={
             "pallet_code": pallet.code,
             "qty": pallet.qty,
@@ -197,6 +205,7 @@ async def create_asn(
     body: AsnCreateRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> AsnNoticeOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -228,6 +237,7 @@ async def create_asn(
         event_type="asn.created",
         entity_type="asn",
         entity_id=asn.id,
+        actor_username=user.username,
         payload={
             "asn_code": asn.code,
             "supplier": asn.supplier,
@@ -253,6 +263,7 @@ async def arrive_asn(
     body: AsnActionRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> AsnNoticeOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -285,6 +296,7 @@ async def arrive_asn(
         event_type="asn.arrived",
         entity_type="asn",
         entity_id=asn.id,
+        actor_username=user.username,
         payload={
             "asn_code": asn.code,
             "message": f"Поставка {asn.code} прибыла на приёмку",
@@ -309,6 +321,7 @@ async def putaway_asn(
     body: AsnActionRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher", "operator")),
     db: AsyncSession = Depends(get_db),
 ) -> AsnNoticeOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -367,6 +380,7 @@ async def putaway_asn(
         from_location="D-01",
         to_location=free_cell.code,
         ref_code=asn.code,
+        tenant_id=asn.tenant_id,
     )
     db.add(movement)
 
@@ -405,6 +419,7 @@ async def putaway_asn(
         event_type="asn.putaway",
         entity_type="asn",
         entity_id=asn.id,
+        actor_username=user.username,
         payload={
             "asn_code": asn.code,
             "pallet_code": pallet.code,
@@ -430,6 +445,7 @@ async def create_order(
     body: OrderCreateRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> OutboundOrderOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -486,6 +502,7 @@ async def create_order(
         event_type="order.created",
         entity_type="order",
         entity_id=order.id,
+        actor_username=user.username,
         payload={
             "order_code": order.code,
             "customer": order.customer,
@@ -512,6 +529,7 @@ async def advance_order(
     body: OrderActionRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher", "operator")),
     db: AsyncSession = Depends(get_db),
 ) -> OutboundOrderOut | JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -570,6 +588,7 @@ async def advance_order(
                     from_location=order.source_cell_code or "STAGE",
                     to_location="SHIPPING-DOCK",
                     ref_code=order.code,
+                    tenant_id=order.tenant_id,
                 )
                 db.add(mv)
                 await db.flush()
@@ -601,6 +620,7 @@ async def advance_order(
         event_type="order.updated",
         entity_type="order",
         entity_id=order.id,
+        actor_username=user.username,
         payload={
             "order_code": order.code,
             "status": order.status,
@@ -621,16 +641,26 @@ async def advance_order(
 
 
 @router.get("/api/v1/analytics", response_model=AnalyticsOverview, tags=["analytics"])
-async def get_analytics(db: AsyncSession = Depends(get_db)) -> AnalyticsOverview:
+async def get_analytics(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AnalyticsOverview:
     wh = await _get_warehouse(db)
     cells = list(await db.scalars(select(StorageCell).where(StorageCell.warehouse_id == wh.id)))
-    pallets = list(await db.scalars(select(Pallet).where(Pallet.warehouse_id == wh.id)))
-    asns = list(await db.scalars(select(AsnNotice).where(AsnNotice.warehouse_id == wh.id)))
-    orders = list(await db.scalars(select(OutboundOrder).where(OutboundOrder.warehouse_id == wh.id)))
+    pallets_stmt = select(Pallet).where(Pallet.warehouse_id == wh.id)
+    asns_stmt = select(AsnNotice).where(AsnNotice.warehouse_id == wh.id)
+    orders_stmt = select(OutboundOrder).where(OutboundOrder.warehouse_id == wh.id)
+    mv_stmt = select(func.count(StockMovement.id)).where(StockMovement.warehouse_id == wh.id)
+    if user.role == "client":
+        pallets_stmt = pallets_stmt.where(Pallet.tenant_id == user.tenant_id)
+        asns_stmt = asns_stmt.where(AsnNotice.tenant_id == user.tenant_id)
+        orders_stmt = orders_stmt.where(OutboundOrder.tenant_id == user.tenant_id)
+        mv_stmt = mv_stmt.where(StockMovement.tenant_id == user.tenant_id)
+    pallets = list(await db.scalars(pallets_stmt))
+    asns = list(await db.scalars(asns_stmt))
+    orders = list(await db.scalars(orders_stmt))
     agvs = list(await db.scalars(select(AgvRobot).where(AgvRobot.warehouse_id == wh.id)))
-    movements_total = int(
-        (await db.scalar(select(func.count(StockMovement.id)).where(StockMovement.warehouse_id == wh.id))) or 0
-    )
+    movements_total = int((await db.scalar(mv_stmt)) or 0)
 
     cell_zone_map = {c.id: c.zone for c in cells}
     zones: list[ZoneUtilization] = []
@@ -688,6 +718,7 @@ async def run_simulation_scenario(
     body: FailureSimRequest,
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_roles("admin", "manager", "dispatcher")),
     db: AsyncSession = Depends(get_db),
 ) -> JSONResponse:
     cached = await _check_idempotency(db, idempotency_key, request)
@@ -781,6 +812,7 @@ async def run_simulation_scenario(
         event_type="simulation.triggered",
         entity_type="warehouse",
         entity_id=wh.id,
+        actor_username=user.username,
         payload={"scenario": body.scenario, "message": msg},
         patch=patch,
     )
