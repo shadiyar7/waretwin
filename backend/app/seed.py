@@ -9,6 +9,9 @@ from .models import (
     AsnNotice,
     AuditEvent,
     Dock,
+    GateAnprLog,
+    IntegrationConnector,
+    IotSensor,
     OutboundOrder,
     Pallet,
     StockMovement,
@@ -358,5 +361,137 @@ async def seed_business_core(session: AsyncSession) -> None:
         elif a.sku == "SKU-412" and a.storage_regime == "dry":
             a.storage_regime = "chilled"
             a.weight_kg = 320.0
+
+    await session.commit()
+
+
+async def seed_iot_and_integrations(session: AsyncSession) -> None:
+    wh = await session.scalar(select(Warehouse).order_by(Warehouse.id).limit(1))
+    if not wh:
+        return
+
+    sensor_count = await session.scalar(select(func.count()).select_from(IotSensor))
+    if not sensor_count:
+        session.add_all(
+            [
+                IotSensor(
+                    warehouse_id=wh.id,
+                    code="SENS-A1",
+                    zone_code="A",
+                    sensor_type="temperature",
+                    temperature_c=20.4,
+                    humidity_pct=42.0,
+                    min_temp_c=15.0,
+                    max_temp_c=25.0,
+                    status="ok",
+                ),
+                IotSensor(
+                    warehouse_id=wh.id,
+                    code="SENS-B1",
+                    zone_code="B",
+                    sensor_type="temperature",
+                    temperature_c=3.8,
+                    humidity_pct=58.0,
+                    min_temp_c=1.0,
+                    max_temp_c=6.0,
+                    status="ok",
+                ),
+                IotSensor(
+                    warehouse_id=wh.id,
+                    code="SENS-C1",
+                    zone_code="C",
+                    sensor_type="temperature",
+                    temperature_c=-18.2,
+                    humidity_pct=35.0,
+                    min_temp_c=-22.0,
+                    max_temp_c=-15.0,
+                    status="ok",
+                ),
+            ]
+        )
+
+    conn_count = await session.scalar(select(func.count()).select_from(IntegrationConnector))
+    if not conn_count:
+        session.add_all(
+            [
+                IntegrationConnector(
+                    code="1C-ERP",
+                    name="1С:Предприятие / ERP",
+                    category="erp",
+                    endpoint_url="https://erp.local/api/wms/asn",
+                    enabled=True,
+                    status="connected",
+                    events_synced=14,
+                    last_message="Синхронизация накладных ASN",
+                ),
+                IntegrationConnector(
+                    code="KASPI-FBS",
+                    name="Kaspi.kz FBS API",
+                    category="marketplace",
+                    endpoint_url="https://kaspi.kz/shop/api/v2/orders",
+                    enabled=True,
+                    status="connected",
+                    events_synced=42,
+                    last_message="Поток экспресс-заказов активен",
+                ),
+                IntegrationConnector(
+                    code="OZON-API",
+                    name="Ozon Seller API",
+                    category="marketplace",
+                    endpoint_url="https://api-seller.ozon.ru/v3/posting",
+                    enabled=True,
+                    status="connected",
+                    events_synced=21,
+                    last_message="Ожидание новых отправлений",
+                ),
+                IntegrationConnector(
+                    code="WB-API",
+                    name="Wildberries Marketplace",
+                    category="marketplace",
+                    endpoint_url="https://marketplace-api.wildberries.ru/api/v3",
+                    enabled=False,
+                    status="paused",
+                    events_synced=9,
+                    last_message="Канал приостановлен оператором",
+                ),
+                IntegrationConnector(
+                    code="TG-ALERTS",
+                    name="Telegram Bot Alerts",
+                    category="alerts",
+                    endpoint_url="https://api.telegram.org/bot***/sendMessage",
+                    enabled=True,
+                    status="connected",
+                    events_synced=6,
+                    last_message="Канал инцидентов и IoT-алертов",
+                ),
+            ]
+        )
+
+    anpr_count = await session.scalar(select(func.count()).select_from(GateAnprLog))
+    if not anpr_count:
+        session.add_all(
+            [
+                GateAnprLog(
+                    warehouse_id=wh.id,
+                    plate="KZ 741 AA 02",
+                    carrier="Nordic Logistics",
+                    confidence_pct=99.1,
+                    direction="in",
+                    assigned_dock_code="D-01",
+                    truck_code="TRK-401",
+                    gate_opened=True,
+                ),
+                GateAnprLog(
+                    warehouse_id=wh.id,
+                    plate="KZ 208 BB 01",
+                    carrier="Steppe Freight",
+                    confidence_pct=97.8,
+                    direction="in",
+                    assigned_dock_code="D-03",
+                    truck_code="TRK-402",
+                    gate_opened=True,
+                ),
+            ]
+        )
 
     await session.commit()

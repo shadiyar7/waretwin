@@ -14,6 +14,7 @@ from ..models import (
     AsnNotice,
     AuditEvent,
     Dock,
+    IotSensor,
     OutboundOrder,
     OutboxEvent,
     Pallet,
@@ -33,6 +34,7 @@ from ..schemas import (
     DockAssignRequest,
     DockOut,
     HealthResponse,
+    IotSensorOut,
     LivePatchPayload,
     OutboundOrderOut,
     PalletMoveRequest,
@@ -145,6 +147,9 @@ async def get_snapshot(
         )
     )
     agvs = list(await db.scalars(select(AgvRobot).where(AgvRobot.warehouse_id == wh.id).order_by(AgvRobot.code)))
+    sensors = list(
+        await db.scalars(select(IotSensor).where(IotSensor.warehouse_id == wh.id).order_by(IotSensor.zone_code))
+    )
     asns = list(await db.scalars(asns_stmt))
     orders = list(await db.scalars(orders_stmt))
     movements = list(await db.scalars(moves_stmt))
@@ -159,6 +164,7 @@ async def get_snapshot(
         pallets=[PalletOut.model_validate(p) for p in pallets],
         trucks=[TruckOut.model_validate(t) for t in trucks],
         agvs=[AgvRobotOut.model_validate(a) for a in agvs],
+        sensors=[IotSensorOut.model_validate(s) for s in sensors],
         asn_notices=[AsnNoticeOut.model_validate(a) for a in asns],
         outbound_orders=[OutboundOrderOut.model_validate(o) for o in orders],
         stock_movements=[StockMovementOut.model_validate(m) for m in movements],

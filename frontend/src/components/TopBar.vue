@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Eye, EyeOff, Flame, Grid2x2, Layers, Plus, Snowflake } from 'lucide-vue-next'
+import { Eye, EyeOff, Flame, Grid2x2, History, Layers, Plus, Snowflake, Thermometer } from 'lucide-vue-next'
 import { useWarehouseStore } from '../stores/warehouse'
 
 const store = useWarehouseStore()
@@ -47,6 +47,15 @@ async function submitDispatch() {
         <Snowflake class="w-3.5 h-3.5" />
         <span>Карантин</span>
       </button>
+      <button
+        type="button"
+        @click="store.visualMode = 'temperature'; store.roofCutaway = true"
+        class="px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+        :class="store.visualMode === 'temperature' ? 'bg-cyan-600 text-white' : 'text-slate-700 hover:bg-slate-900/5'"
+      >
+        <Thermometer class="w-3.5 h-3.5" />
+        <span>Температура IoT</span>
+      </button>
 
       <span class="hidden sm:inline-block w-px h-5 bg-slate-300/80 mx-1" />
 
@@ -61,6 +70,17 @@ async function submitDispatch() {
 
     <!-- Right: Roof Cutaway + 2D Toggle + Dispatch -->
     <div class="glass-panel rounded-2xl p-1.5 flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <button
+        v-if="store.viewMode === '3d'"
+        type="button"
+        @click="store.replayOpen = !store.replayOpen"
+        class="px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+        :class="store.replayOpen ? 'bg-indigo-600 text-white shadow-sm' : 'hover:bg-slate-900/5 text-slate-700'"
+      >
+        <History class="w-3.5 h-3.5" />
+        <span>Реплей смены</span>
+      </button>
+
       <button
         v-if="store.viewMode === '3d'"
         type="button"

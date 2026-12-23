@@ -16,10 +16,11 @@ from .metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS_TOTAL
 from .routers.ai_ops import router as ai_ops_router
 from .routers.auth import router as auth_router
 from .routers.billing import router as billing_router
+from .routers.enterprise_io import router as enterprise_io_router
 from .routers.layout import router as layout_router
 from .routers.operations import router as operations_router
 from .routers.warehouse import router as warehouse_router
-from .seed import seed_business_core, seed_enterprise_data, seed_if_empty
+from .seed import seed_business_core, seed_enterprise_data, seed_if_empty, seed_iot_and_integrations
 
 configure_logging()
 logger = logging.getLogger("waretwin.api")
@@ -32,6 +33,7 @@ async def lifespan(_app: FastAPI):
         await seed_if_empty(session)
         await seed_enterprise_data(session)
         await seed_business_core(session)
+        await seed_iot_and_integrations(session)
 
     await live_hub.start()
     try:
@@ -81,6 +83,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(ai_ops_router)
 app.include_router(billing_router)
+app.include_router(enterprise_io_router)
 app.include_router(layout_router)
 app.include_router(warehouse_router)
 app.include_router(operations_router)

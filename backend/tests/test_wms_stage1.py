@@ -381,3 +381,60 @@ def test_ai_wave_slotting_safety_and_copilot() -> None:
         cop = r_cop.json()
         assert len(cop["answer"]) > 10
         assert isinstance(cop["highlight_cells"], list)
+
+
+def test_iot_anpr_integrations_and_replay() -> None:
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        tok = _login(client, "admin", "admin123")
+        hdr = _headers(tok)
+
+        # IoT sensors & overheat alert -> restore
+        sensors = client.get("/api/v1/iot/sensors", headers=hdr).json()
+        assert len(sensors) >= 3
+        s0 = sensors[0]
+
+        r_hot = client.post(
+            "/api/v1/iot/telemetry",
+            json={"sensor_code": s0["code"], "temperature_c": s0["max_temp_c"] + 9.0},
+            headers=hdr,
+        )
+        assert r_hot.status_code == 200, r_hot.text
+        assert r_hot.json()["status"] == "alert"
+
+        r_ok = client.post(
+            "/api/v1/iot/telemetry",
+            json={"sensor_code": s0["code"], "temperature_c": (s0["min_temp_c"] + s0["max_temp_c"]) / 2.0},
+            headers=hdr,
+        )
+        assert r_ok.status_code == 200, r_ok.text
+        assert r_ok.json()["status"] == "ok"
+
+        # ANPR gate in/out
+        plate = f"KZ {uuid.uuid4().hex[:3].upper()} IO"
+        r_anpr = client.post(
+            "/api/v1/iot/anpr",
+            json={"plate": plate, "carrier": "ANPR Test Fleet", "direction": "in"},
+            headers=hdr,
+        )
+        assert r_anpr.status_code == 201, r_anpr.text
+        assert r_anpr.json()["plate"] == plate
+
+        r_anpr_out = client.post(
+            "/api/v1/iot/anpr",
+            json={"plate": plate, "carrier": "ANPR Test Fleet", "direction": "out"},
+            headers=hdr,
+        )
+        assert r_anpr_out.status_code == 201, r_anpr_out.text
+
+        # Integrations list & sync
+        conns = client.get("/api/v1/integrations", headers=hdr).json()
+        assert len(conns) >= 5
+        tg = next(c for c in conns if c["code"] == "TG-ALERTS")
+        r_sync = client.post(f"/api/v1/integrations/{tg['id']}/sync", headers=hdr)
+        assert r_sync.status_code == 200, r_sync.text
+        assert r_sync.json()["connector"]["events_synced"] == tg["events_synced"] + 1
+
+        # Replay timeline
+        tl = client.get("/api/v1/replay/timeline", headers=hdr)
+        assert tl.status_code == 200, tl.text
+        assert len(tl.json()) > 0

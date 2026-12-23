@@ -41,6 +41,7 @@ export const useWarehouseStore = defineStore('warehouse', () => {
   const waveRouteWaypoints = ref<WaveWaypoint[]>([])
   const waveRouteCells = ref<string[]>([])
   const highlightedCells = ref<string[]>([])
+  const replayOpen = ref(false)
   const viewMode = ref<'3d' | '2d'>('3d')
   const wsConnected = ref(false)
   const loading = ref(false)
@@ -151,6 +152,11 @@ export const useWarehouseStore = defineStore('warehouse', () => {
       agvs = msg.patch.agvs
     }
 
+    let sensors = cur.sensors ?? []
+    if (msg.patch.sensors && msg.patch.sensors.length > 0) {
+      sensors = msg.patch.sensors
+    }
+
     let auditEvents = cur.audit_events
     if (msg.audit_event) {
       const ev = msg.audit_event
@@ -166,6 +172,7 @@ export const useWarehouseStore = defineStore('warehouse', () => {
       docks,
       trucks,
       agvs,
+      sensors,
       asn_notices: asns,
       outbound_orders: orders,
       stock_movements: movements,
@@ -414,6 +421,7 @@ export const useWarehouseStore = defineStore('warehouse', () => {
     waveRouteWaypoints,
     waveRouteCells,
     highlightedCells,
+    replayOpen,
     viewMode,
     wsConnected,
     loading,

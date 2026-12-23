@@ -250,6 +250,75 @@ class KpiSummary(BaseModel):
     total_units: int
 
 
+class IotSensorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    zone_code: str
+    sensor_type: str
+    temperature_c: float
+    humidity_pct: float
+    min_temp_c: float
+    max_temp_c: float
+    status: str
+    updated_at: datetime
+
+
+class IotTelemetryRequest(BaseModel):
+    sensor_code: str
+    temperature_c: float = Field(ge=-60.0, le=80.0)
+    humidity_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+
+
+class GateAnprLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    plate: str
+    carrier: str
+    confidence_pct: float
+    direction: str
+    assigned_dock_code: str | None = None
+    truck_code: str | None = None
+    gate_opened: bool
+    created_at: datetime
+
+
+class AnprSimulateRequest(BaseModel):
+    plate: str = Field(min_length=3, max_length=32)
+    carrier: str = Field(default="Express Line KZ", min_length=2, max_length=64)
+    direction: Literal["in", "out"] = "in"
+    confidence_pct: float = Field(default=98.7, ge=50.0, le=100.0)
+
+
+class IntegrationConnectorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    category: str
+    endpoint_url: str
+    enabled: bool
+    status: str
+    events_synced: int
+    last_sync_at: datetime | None = None
+    last_message: str
+
+
+class ConnectorToggleRequest(BaseModel):
+    enabled: bool
+
+
+class ConnectorSyncResponse(BaseModel):
+    connector: IntegrationConnectorOut
+    created_entity: str
+    message: str
+
+
 class LivePatchPayload(BaseModel):
     pallet: PalletOut | None = None
     cells: list[StorageCellOut] | None = None
@@ -259,6 +328,7 @@ class LivePatchPayload(BaseModel):
     order: OutboundOrderOut | None = None
     movement: StockMovementOut | None = None
     agvs: list[AgvRobotOut] | None = None
+    sensors: list[IotSensorOut] | None = None
     kpis: KpiSummary
 
 
@@ -270,6 +340,7 @@ class WarehouseSnapshot(BaseModel):
     pallets: list[PalletOut]
     trucks: list[TruckOut]
     agvs: list[AgvRobotOut]
+    sensors: list[IotSensorOut] = Field(default_factory=list)
     asn_notices: list[AsnNoticeOut]
     outbound_orders: list[OutboundOrderOut]
     stock_movements: list[StockMovementOut]

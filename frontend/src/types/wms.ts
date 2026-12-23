@@ -188,6 +188,52 @@ export interface KpiSummary {
 
 type intOrNum = number
 
+export interface IotSensor {
+  id: number
+  warehouse_id: number
+  code: string
+  zone_code: string
+  sensor_type: string
+  temperature_c: number
+  humidity_pct: number
+  min_temp_c: number
+  max_temp_c: number
+  status: 'ok' | 'warning' | 'alert' | string
+  updated_at: string
+}
+
+export interface GateAnprLog {
+  id: number
+  warehouse_id: number
+  plate: string
+  carrier: string
+  confidence_pct: number
+  direction: 'in' | 'out' | string
+  assigned_dock_code: string | null
+  truck_code: string | null
+  gate_opened: boolean
+  created_at: string
+}
+
+export interface IntegrationConnector {
+  id: number
+  code: string
+  name: string
+  category: 'erp' | 'marketplace' | 'alerts' | string
+  endpoint_url: string
+  enabled: boolean
+  status: string
+  events_synced: number
+  last_sync_at: string | null
+  last_message: string
+}
+
+export interface ConnectorSyncResponse {
+  connector: IntegrationConnector
+  created_entity: string
+  message: string
+}
+
 export interface LivePatchPayload {
   pallet?: Pallet
   cells?: StorageCell[]
@@ -197,6 +243,7 @@ export interface LivePatchPayload {
   order?: OutboundOrder
   movement?: StockMovement
   agvs?: AgvRobot[]
+  sensors?: IotSensor[]
   kpis?: KpiSummary
 }
 
@@ -215,6 +262,7 @@ export interface WarehouseSnapshot {
   pallets: Pallet[]
   trucks: Truck[]
   agvs: AgvRobot[]
+  sensors?: IotSensor[]
   asn_notices: AsnNotice[]
   outbound_orders: OutboundOrder[]
   stock_movements: StockMovement[]
@@ -249,7 +297,7 @@ export interface AnalyticsOverview {
   movements_total: number
 }
 
-export type VisualMode = 'zones' | 'heatmap' | 'frozen'
+export type VisualMode = 'zones' | 'heatmap' | 'frozen' | 'temperature'
 export type CameraPreset = 'iso' | 'top' | 'docks' | 'aisle'
 
 export type Selection =

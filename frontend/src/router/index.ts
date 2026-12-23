@@ -41,6 +41,11 @@ const router = createRouter({
       component: () => import('../views/AiOptimizationView.vue'),
     },
     {
+      path: '/integrations',
+      name: 'integrations',
+      component: () => import('../views/IoTIntegrationsView.vue'),
+    },
+    {
       path: '/layout',
       name: 'layout',
       component: () => import('../views/LayoutEditorView.vue'),

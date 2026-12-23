@@ -4,6 +4,7 @@ import TopBar from '../components/TopBar.vue'
 import KpiStrip from '../components/KpiStrip.vue'
 import InspectorPanel from '../components/InspectorPanel.vue'
 import EventFeed from '../components/EventFeed.vue'
+import ReplayBar from '../components/ReplayBar.vue'
 import WarehouseCanvas from '../components/WarehouseCanvas.vue'
 import Fallback2DView from '../components/Fallback2DView.vue'
 
@@ -19,5 +20,6 @@ const store = useWarehouseStore()
     <KpiStrip v-if="store.viewMode === '3d'" />
     <InspectorPanel v-if="store.viewMode === '3d'" />
     <EventFeed v-if="store.viewMode === '3d'" />
+    <ReplayBar v-if="store.viewMode === '3d' && store.replayOpen" />
   </div>
 </template>

@@ -264,3 +264,49 @@ class IdempotencyRecord(Base):
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
     response_body: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class IotSensor(Base):
+    __tablename__ = "iot_sensors"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    zone_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    sensor_type: Mapped[str] = mapped_column(String(24), nullable=False, default="temperature")
+    temperature_c: Mapped[float] = mapped_column(Float, nullable=False, default=20.0)
+    humidity_pct: Mapped[float] = mapped_column(Float, nullable=False, default=45.0)
+    min_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=15.0)
+    max_temp_c: Mapped[float] = mapped_column(Float, nullable=False, default=25.0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="ok")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class IntegrationConnector(Base):
+    __tablename__ = "integration_connectors"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(96), nullable=False)
+    category: Mapped[str] = mapped_column(String(24), nullable=False, default="erp")
+    endpoint_url: Mapped[str] = mapped_column(String(256), nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="connected")
+    events_synced: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_message: Mapped[str] = mapped_column(String(256), nullable=False, default="Готов к синхронизации")
+
+
+class GateAnprLog(Base):
+    __tablename__ = "gate_anpr_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False, index=True)
+    plate: Mapped[str] = mapped_column(String(32), nullable=False)
+    carrier: Mapped[str] = mapped_column(String(64), nullable=False, default="Unknown Carrier")
+    confidence_pct: Mapped[float] = mapped_column(Float, nullable=False, default=98.4)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False, default="in")
+    assigned_dock_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    truck_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    gate_opened: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

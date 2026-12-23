@@ -68,6 +68,8 @@ export class WarehouseEngine {
   private rootGroup = new THREE.Group()
   private roofGroup = new THREE.Group()
   private heatOverlayGroup = new THREE.Group()
+  private tempOverlayGroup = new THREE.Group()
+  private tempPadMaterials = new Map<string, { mat: THREE.MeshBasicMaterial; alert: boolean }>()
   private pickRouteGroup = new THREE.Group()
   private highlightGroup = new THREE.Group()
   private highlightRings: THREE.Mesh[] = []
@@ -222,6 +224,7 @@ export class WarehouseEngine {
     this.syncFreeCells(snap.cells)
     this.syncTrucks(snap.trucks, snap.docks)
     this.syncAgvs(snap.agvs ?? [])
+    this.refreshTempOverlay()
     this.rebuildPickRoute()
     this.rebuildHighlightRings()
   }
@@ -235,6 +238,8 @@ export class WarehouseEngine {
   public setVisualMode(mode: VisualMode): void {
     this.visualMode = mode
     this.heatOverlayGroup.visible = mode === 'heatmap'
+    this.tempOverlayGroup.visible = mode === 'temperature'
+    this.refreshTempOverlay()
     this.refreshPalletColors()
   }
 
@@ -334,6 +339,8 @@ export class WarehouseEngine {
     }
     this.roofGroup = new THREE.Group()
     this.heatOverlayGroup = new THREE.Group()
+    this.tempOverlayGroup = new THREE.Group()
+    this.tempPadMaterials.clear()
     this.pickRouteGroup = new THREE.Group()
     this.highlightGroup = new THREE.Group()
     this.highlightRings = []
@@ -416,6 +423,29 @@ export class WarehouseEngine {
     }
     this.heatOverlayGroup.visible = this.visualMode === 'heatmap'
     this.rootGroup.add(this.heatOverlayGroup)
+
+    // IoT temperature zone pads (visible in 'temperature' mode)
+    const tempZoneDefs: Array<{ code: string; x: number; baseColor: number }> = [
+      { code: 'A', x: -14.2, baseColor: 0x10b981 },
+      { code: 'B', x: 0.0, baseColor: 0x06b6d4 },
+      { code: 'C', x: 14.2, baseColor: 0x3b82f6 },
+    ]
+    for (const tz of tempZoneDefs) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: tz.baseColor,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      })
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 24.5), mat)
+      pad.rotation.x = -Math.PI / 2
+      pad.position.set(tz.x, 0.22, -2)
+      this.tempOverlayGroup.add(pad)
+      this.tempPadMaterials.set(tz.code, { mat, alert: false })
+    }
+    this.tempOverlayGroup.visible = this.visualMode === 'temperature'
+    this.rootGroup.add(this.tempOverlayGroup)
+
     this.rootGroup.add(this.pickRouteGroup)
     this.rootGroup.add(this.highlightGroup)
 
@@ -788,8 +818,31 @@ export class WarehouseEngine {
     this.refreshPalletColors()
   }
 
+  private refreshTempOverlay(): void {
+    const sensors = this.snapshot?.sensors ?? []
+    const byZone = new Map(sensors.map((s) => [s.zone_code, s]))
+    const defaults: Record<string, number> = { A: 0x10b981, B: 0x06b6d4, C: 0x3b82f6 }
+    for (const [zoneCode, entry] of this.tempPadMaterials.entries()) {
+      const s = byZone.get(zoneCode)
+      if (s?.status === 'alert') {
+        entry.mat.color.setHex(0xe11d48)
+        entry.alert = true
+      } else if (s?.status === 'warning') {
+        entry.mat.color.setHex(0xf59e0b)
+        entry.alert = false
+        entry.mat.opacity = 0.34
+      } else {
+        entry.mat.color.setHex(defaults[zoneCode] ?? 0x10b981)
+        entry.alert = false
+        entry.mat.opacity = 0.24
+      }
+    }
+    if (this.visualMode === 'temperature') this.refreshPalletColors()
+  }
+
   private refreshPalletColors(): void {
     if (!this.palletMesh) return
+    const sensorByZone = new Map((this.snapshot?.sensors ?? []).map((s) => [s.zone_code, s]))
     this.palletIds.forEach((id, idx) => {
       const anim = this.palletAnims.get(id)
       const isSelected = this.selection?.kind === 'pallet' && this.selection.id === id
@@ -800,6 +853,13 @@ export class WarehouseEngine {
         hex = ABC_COLOR[anim?.abc ?? 'B'] ?? 0xf59e0b
       } else if (this.visualMode === 'frozen') {
         hex = anim?.frozen ? 0xe11d48 : 0xcbd5e1
+      } else if (this.visualMode === 'temperature') {
+        const s = sensorByZone.get(anim?.zone ?? 'A')
+        if (s?.status === 'alert') hex = 0xe11d48
+        else if (s?.status === 'warning') hex = 0xf59e0b
+        else if (anim?.zone === 'C') hex = 0x3b82f6
+        else if (anim?.zone === 'B') hex = 0x06b6d4
+        else hex = 0x10b981
       } else {
         hex = anim?.frozen ? 0x9333ea : (ZONE_COLOR[anim?.zone ?? 'A'] ?? 0x3b82f6)
       }
@@ -1181,6 +1241,14 @@ export class WarehouseEngine {
         const pulse = 1.0 + Math.sin(this.elapsed * 4.5) * 0.14
         for (const r of this.highlightRings) {
           r.scale.set(pulse, pulse, 1)
+        }
+      }
+
+      if (this.tempOverlayGroup.visible) {
+        for (const entry of this.tempPadMaterials.values()) {
+          if (entry.alert) {
+            entry.mat.opacity = 0.25 + Math.abs(Math.sin(this.elapsed * 4.0)) * 0.35
+          }
         }
       }
 

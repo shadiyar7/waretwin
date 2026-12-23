@@ -1,10 +1,15 @@
 import type {
   AnalyticsOverview,
   AsnNotice,
+  AuditEvent,
   BillingInvoice,
+  ConnectorSyncResponse,
   CopilotResponse,
   Dock,
+  GateAnprLog,
   HealthResponse,
+  IntegrationConnector,
+  IotSensor,
   OutboundOrder,
   Pallet,
   PalletLabel,
@@ -123,9 +128,10 @@ export const wmsApi = {
       method: 'POST',
       body: JSON.stringify({ expected_version: expectedVersion }),
     }),
-  putawayAsn: (asnId: number, expectedVersion: number) =>
+  putawayAsn: (asnId: number, expectedVersion: number, idempotencyKey?: string) =>
     request<AsnNotice>(`/api/v1/asn/${asnId}/putaway`, {
       method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       body: JSON.stringify({ expected_version: expectedVersion }),
     }),
   createOrder: (customer: string, priority: 'normal' | 'urgent', sku: string, qty: number) =>
@@ -133,9 +139,10 @@ export const wmsApi = {
       method: 'POST',
       body: JSON.stringify({ customer, priority, sku, qty }),
     }),
-  advanceOrder: (orderId: number, expectedVersion: number) =>
+  advanceOrder: (orderId: number, expectedVersion: number, idempotencyKey?: string) =>
     request<OutboundOrder>(`/api/v1/orders/${orderId}/advance`, {
       method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       body: JSON.stringify({ expected_version: expectedVersion }),
     }),
   runScenario: (scenario: 'peak_wave' | 'dock_fault' | 'agv_dispatch') =>
@@ -174,4 +181,25 @@ export const wmsApi = {
       method: 'POST',
       body: JSON.stringify({ question }),
     }),
+  listSensors: () => request<IotSensor[]>('/api/v1/iot/sensors'),
+  postTelemetry: (sensorCode: string, temperatureC: number, humidityPct?: number) =>
+    request<IotSensor>('/api/v1/iot/telemetry', {
+      method: 'POST',
+      body: JSON.stringify({ sensor_code: sensorCode, temperature_c: temperatureC, humidity_pct: humidityPct }),
+    }),
+  listAnpr: () => request<GateAnprLog[]>('/api/v1/iot/anpr'),
+  simulateAnpr: (plate: string, carrier: string, direction: 'in' | 'out', confidencePct = 98.7) =>
+    request<GateAnprLog>('/api/v1/iot/anpr', {
+      method: 'POST',
+      body: JSON.stringify({ plate, carrier, direction, confidence_pct: confidencePct }),
+    }),
+  listIntegrations: () => request<IntegrationConnector[]>('/api/v1/integrations'),
+  toggleIntegration: (id: number, enabled: boolean) =>
+    request<IntegrationConnector>(`/api/v1/integrations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    }),
+  syncIntegration: (id: number) =>
+    request<ConnectorSyncResponse>(`/api/v1/integrations/${id}/sync`, { method: 'POST' }),
+  getReplayTimeline: () => request<AuditEvent[]>('/api/v1/replay/timeline'),
 }
