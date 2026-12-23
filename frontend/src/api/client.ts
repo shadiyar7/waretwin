@@ -1,11 +1,14 @@
 import type {
   AnalyticsOverview,
   AsnNotice,
+  BillingInvoice,
   Dock,
   HealthResponse,
   OutboundOrder,
   Pallet,
+  PalletLabel,
   StorageCell,
+  TenantBillingSummary,
   Truck,
   WarehouseSnapshot,
   WarehouseZone,
@@ -150,4 +153,13 @@ export const wmsApi = {
     request<{ deleted: string }>(`/api/v1/layout/cells/${cellId}`, {
       method: 'DELETE',
     }),
+  billingSummary: (periodDays = 30) =>
+    request<TenantBillingSummary[]>(`/api/v1/billing/summary?period_days=${periodDays}`),
+  listInvoices: () => request<BillingInvoice[]>('/api/v1/billing/invoices'),
+  createInvoice: (tenantId: number, periodDays = 30) =>
+    request<BillingInvoice>('/api/v1/billing/invoices', {
+      method: 'POST',
+      body: JSON.stringify({ tenant_id: tenantId, period_days: periodDays }),
+    }),
+  getPalletLabel: (palletId: number) => request<PalletLabel>(`/api/v1/pallets/${palletId}/label`),
 }

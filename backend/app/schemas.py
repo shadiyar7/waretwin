@@ -366,6 +366,61 @@ class FailureSimRequest(BaseModel):
     scenario: Literal["peak_wave", "dock_fault", "agv_dispatch"]
 
 
+class TenantBillingSummary(BaseModel):
+    tenant_id: int
+    tenant_code: str
+    tenant_name: str
+    period_days: int
+    active_pallets: int
+    pallet_days: int
+    operations_count: int
+    storage_rate_per_pallet_day: float
+    handling_fee_per_op: float
+    storage_amount: float
+    handling_amount: float
+    total_amount: float
+    currency: str = "KZT"
+
+
+class BillingInvoiceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    invoice_number: str
+    tenant_id: int
+    period_days: int
+    pallet_days: int
+    operations_count: int
+    storage_amount: float
+    handling_amount: float
+    total_amount: float
+    currency: str
+    status: str
+    created_by: str
+    created_at: datetime
+
+
+class InvoiceCreateRequest(BaseModel):
+    tenant_id: int
+    period_days: int = Field(default=30, ge=1, le=365)
+
+
+class PalletLabelOut(BaseModel):
+    pallet_id: int
+    pallet_code: str
+    sku: str
+    sku_name: str
+    lot_number: str
+    expiry_date: str | None = None
+    storage_regime: str
+    weight_kg: float
+    qty: int
+    cell_code: str
+    tenant_code: str
+    barcode: str
+    zpl: str
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     postgres: str

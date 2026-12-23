@@ -310,3 +310,41 @@ def test_zone_rules_weight_guard_fefo_and_layout() -> None:
         for c in created_cells:
             r_del = client.delete(f"/api/v1/layout/cells/{c['id']}", headers=_headers(tok))
             assert r_del.status_code == 200, r_del.text
+
+
+def test_billing_invoices_and_zpl_label() -> None:
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        tok = _login(client, "admin", "admin123")
+        client_tok = _login(client, "client", "client123")
+
+        # Summary & invoice creation
+        summaries = client.get("/api/v1/billing/summary?period_days=30", headers=_headers(tok)).json()
+        assert len(summaries) >= 3
+        tenant_id = summaries[0]["tenant_id"]
+
+        r_inv = client.post(
+            "/api/v1/billing/invoices",
+            json={"tenant_id": tenant_id, "period_days": 30},
+            headers=_headers(tok, f"pytest-inv-{uuid.uuid4()}"),
+        )
+        assert r_inv.status_code == 201, r_inv.text
+        inv = r_inv.json()
+        assert inv["invoice_number"].startswith("INV-2026-")
+        assert inv["total_amount"] > 0
+
+        # Client cannot issue invoices (403)
+        r_forbid = client.post(
+            "/api/v1/billing/invoices",
+            json={"tenant_id": tenant_id, "period_days": 30},
+            headers=_headers(client_tok, f"pytest-inv403-{uuid.uuid4()}"),
+        )
+        assert r_forbid.status_code == 403
+
+        # ZPL-II pallet label generation
+        snap = client.get("/api/v1/warehouse/snapshot", headers=_headers(tok)).json()
+        p = snap["pallets"][0]
+        r_lbl = client.get(f"/api/v1/pallets/{p['id']}/label", headers=_headers(tok))
+        assert r_lbl.status_code == 200, r_lbl.text
+        lbl = r_lbl.json()
+        assert lbl["zpl"].startswith("^XA") and lbl["zpl"].endswith("^XZ")
+        assert p["code"] in lbl["zpl"]

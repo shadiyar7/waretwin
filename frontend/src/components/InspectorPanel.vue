@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowRightLeft, Bot, Package, Snowflake, Truck as TruckIcon, Warehouse, Wrench, X } from 'lucide-vue-next'
+import { ArrowRightLeft, Bot, Package, Printer, Snowflake, Truck as TruckIcon, Warehouse, Wrench, X } from 'lucide-vue-next'
+import LabelPrintModal from './LabelPrintModal.vue'
 import { useWarehouseStore } from '../stores/warehouse'
 
 const store = useWarehouseStore()
+const labelPalletId = ref<number | null>(null)
 const targetCellId = ref<number | null>(null)
 const selectedTruckId = ref<number | null>(null)
 const selectedPalletId = ref<number | null>(null)
@@ -140,6 +142,15 @@ watch(
         >
           <Snowflake class="w-3.5 h-3.5" />
           <span>{{ selectedPallet.frozen ? 'Снять карантин' : 'Поставить на карантин' }}</span>
+        </button>
+
+        <button
+          type="button"
+          @click="labelPalletId = selectedPallet.id"
+          class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <Printer class="w-3.5 h-3.5" />
+          <span>Печать этикетки QR / ZPL</span>
         </button>
       </div>
     </template>
@@ -364,4 +375,5 @@ watch(
       </div>
     </template>
   </aside>
+  <LabelPrintModal v-if="labelPalletId !== null" :pallet-id="labelPalletId" @close="labelPalletId = null" />
 </template>

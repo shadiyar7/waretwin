@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ArrowRightLeft, Search, Snowflake } from 'lucide-vue-next'
+import { ArrowRightLeft, Printer, Search, Snowflake } from 'lucide-vue-next'
+import LabelPrintModal from '../components/LabelPrintModal.vue'
 import { useWarehouseStore } from '../stores/warehouse'
 import type { Pallet, StorageCell } from '../types/wms'
 
@@ -10,6 +11,7 @@ const search = ref('')
 const zoneFilter = ref<string>('ALL')
 const moveTargetPallet = ref<Pallet | null>(null)
 const moveTargetCellId = ref<number | null>(null)
+const labelPalletId = ref<number | null>(null)
 
 const cells = computed(() => store.snapshot?.cells ?? [])
 const pallets = computed(() => store.snapshot?.pallets ?? [])
@@ -154,6 +156,14 @@ async function confirmMove() {
               <td class="py-2.5 px-4 tabular-nums font-semibold">{{ p.qty }} шт</td>
               <td class="py-2.5 px-4 text-right space-x-1.5 whitespace-nowrap">
                 <button
+                  @click="labelPalletId = p.id"
+                  class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-100 inline-flex items-center gap-1 cursor-pointer"
+                  title="Печать этикетки QR/ZPL"
+                >
+                  <Printer class="w-3 h-3" />
+                  <span>ZPL</span>
+                </button>
+                <button
                   @click="store.freezePallet(p.id, !p.frozen, p.version)"
                   class="px-2.5 py-1 rounded-lg border border-purple-200 bg-purple-50 text-purple-800 font-semibold hover:bg-purple-100 inline-flex items-center gap-1 cursor-pointer"
                 >
@@ -219,5 +229,7 @@ async function confirmMove() {
         </div>
       </div>
     </div>
+
+    <LabelPrintModal v-if="labelPalletId !== null" :pallet-id="labelPalletId" @close="labelPalletId = null" />
   </div>
 </template>

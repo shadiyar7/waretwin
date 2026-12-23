@@ -41,6 +41,11 @@ const router = createRouter({
       component: () => import('../views/LayoutEditorView.vue'),
     },
     {
+      path: '/billing',
+      name: 'billing',
+      component: () => import('../views/BillingLabelsView.vue'),
+    },
+    {
       path: '/mobile',
       name: 'mobile',
       component: () => import('../views/MobileTsdView.vue'),

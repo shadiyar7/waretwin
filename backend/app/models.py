@@ -237,6 +237,24 @@ class OutboxEvent(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class BillingInvoice(Base):
+    __tablename__ = "billing_invoices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_number: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
+    period_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    pallet_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    operations_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    storage_amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    handling_amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    total_amount: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="KZT")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="issued")
+    created_by: Mapped[str] = mapped_column(String(64), nullable=False, default="admin")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class IdempotencyRecord(Base):
     __tablename__ = "idempotency_keys"
 

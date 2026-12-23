@@ -14,6 +14,7 @@ from .events import live_hub
 from .logging_config import configure_logging, request_id_var
 from .metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS_TOTAL
 from .routers.auth import router as auth_router
+from .routers.billing import router as billing_router
 from .routers.layout import router as layout_router
 from .routers.operations import router as operations_router
 from .routers.warehouse import router as warehouse_router
@@ -77,6 +78,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(billing_router)
 app.include_router(layout_router)
 app.include_router(warehouse_router)
 app.include_router(operations_router)

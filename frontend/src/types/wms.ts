@@ -260,6 +260,54 @@ export type Selection =
   | { kind: 'agv'; id: number }
   | null
 
+export interface TenantBillingSummary {
+  tenant_id: number
+  tenant_code: string
+  tenant_name: string
+  period_days: number
+  active_pallets: number
+  pallet_days: number
+  operations_count: number
+  storage_rate_per_pallet_day: number
+  handling_fee_per_op: number
+  storage_amount: number
+  handling_amount: number
+  total_amount: number
+  currency: string
+}
+
+export interface BillingInvoice {
+  id: number
+  invoice_number: string
+  tenant_id: number
+  period_days: number
+  pallet_days: number
+  operations_count: number
+  storage_amount: number
+  handling_amount: number
+  total_amount: number
+  currency: string
+  status: string
+  created_by: string
+  created_at: string
+}
+
+export interface PalletLabel {
+  pallet_id: number
+  pallet_code: string
+  sku: string
+  sku_name: string
+  lot_number: string
+  expiry_date: string | null
+  storage_regime: string
+  weight_kg: number
+  qty: number
+  cell_code: string
+  tenant_code: string
+  barcode: string
+  zpl: string
+}
+
 export interface HealthResponse {
   status: 'ok' | 'degraded'
   postgres: string
