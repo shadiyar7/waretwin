@@ -1,66 +1,73 @@
-# WareTwin 3D — WMS Digital Twin (FastAPI + PostgreSQL + Redis + Kafka + Vue 3 + Three.js)
+# WareTwin 3D — Enterprise WMS Digital Twin
 
-Чистая MIT-реализация 3D-склада (Digital Twin + реальный WMS-учёт), спроектированная с учётом всех узких мест типичных 3D-демо:
-- **Real ACID Persistence (PostgreSQL):** блокировка строк (`SELECT ... FOR UPDATE`) и Optimistic Locking (`version`) против гонок операторов.
-- **Event-Driven Pipeline (Kafka + Redis):** `REST Command -> PostgreSQL Commit -> Kafka (wms.events) -> Kafka Consumer -> Audit Log + Redis Pub/Sub (wms:live) -> WebSocket Broadcast -> Vue 3 + Three.js`.
-- **Безопасный Vue 3 + Three.js:** движок `WarehouseEngine` изолирован от Vue Reactivity (никаких `ref`/`reactive` над Three.js-объектами), `InstancedMesh` для паллет/стеллажей, 2048px тени, строгий `dispose()`, пауза при сворачивании вкладки, режим **«Срез крыши»** и автоматический **2D-фоллбэк** при потере WebGL.
-
-> Рекомендуется открыть директорию `/Users/shadiyar/.gemini/antigravity/scratch/waretwin` как активный workspace в IDE.
+Чистая MIT-реализация 3D-склада (Digital Twin + реальный WMS-учёт) на **FastAPI + PostgreSQL 16 + Redis 7 + Apache Kafka (KRaft) + Vue 3 + TypeScript + Three.js**.
 
 ---
 
-## Архитектура потока событий
+## Ключевые архитектурные решения
 
-```text
-[Vue 3 + Three.js / 2D Fallback]
-   │  REST (expected_version)             ▲ WebSocket (/ws/warehouse)
-   ▼                                      │
-[FastAPI Backend] ──(SELECT FOR UPDATE)──▶ [PostgreSQL]
-   │
-   └─▶ Kafka Producer (wms.events)
-          │
-          ▼
-     [Apache Kafka KRaft]
-          │
-          ▼
-     Kafka Consumer ──▶ [PostgreSQL: audit_events]
-          │
-          └─▶ Redis Pub/Sub (wms:live) ──▶ FastAPI WS Fan-out
-```
+- **ACID + Concurrency:** `SELECT ... FOR UPDATE` и Optimistic Locking (`version`) против гонок операторов.
+- **Transactional Outbox + Kafka Worker:** мутации пишутся в `outbox_events` в той же транзакции PostgreSQL; выделенный `worker` читает `FOR UPDATE SKIP LOCKED`, публикует в Kafka (`wms.events`), делает ручной `commit` offset с дедупликацией `event_id` и DLQ (`wms.events.dlq`).
+- **Idempotency & Observability:** заголовок `Idempotency-Key`, структурированные JSON-логи с `X-Request-ID`, Prometheus `/metrics`, Grafana dashboard (`monitoring/grafana-dashboard.json`), GitHub Actions CI (`docs/ci/github-actions-ci.yml`).
+- **Безопасный Vue 3 + Three.js:** движок `WarehouseEngine.ts` изолирован от Vue Reactivity, использует `InstancedMesh`, тени 2048px, паузу при скрытой вкладке, строгий `dispose()`, режим **«Срез крыши»** и автоматический **2D-фоллбэк** при потере WebGL.
+
+---
+
+## Все 10 экранов системы
+
+| Маршрут | Экран | Назначение |
+| --- | --- | --- |
+| `/login` | Вход (JWT + RBAC) | Авторизация с быстрым выбором демо-ролей |
+| `/` | 3D Двойник (Control Tower) | Интерактивный 3D-склад, режимы **Зоны / ABC-теплокарта / Карантин / Температура IoT**, **Реплей смены (Time-Travel)**, 4 AGV, инспектор доков и паллет |
+| `/inbound` | Приёмка (ASN) | Ожидаемые поставки, прибытие на рампу, авто-размещение (Putaway) с проверкой температуры и веса |
+| `/orders` | Заказы и Отбор | Отгрузки с FEFO-автоподбором, 3D-маршрут до ячейки, переход к волне отбора |
+| `/inventory` | Остатки и Стеллажи | 2D-матрица стеллажей, таблица паллет, карантин, печать этикеток ZPL-II/QR и журнал движений (Stock Ledger) |
+| `/analytics` | Аналитика и What-If | Утилизация зон, ABC-анализ и сценарный симулятор (`peak_wave`, `dock_fault`, `agv_dispatch`) |
+| `/ai` | AI-Оптимизация | Wave Picking Optimizer (**TSP + 2-opt** с 3D-маршрутом), **AI Slotting**, **Safety Stock** и **AI Ops Copilot** с подсветкой ячеек в 3D |
+| `/integrations` | IoT и Интеграции | Датчики температуры зон (тест перегрева / Alert), симулятор **ANPR-камеры КПП** и коннекторы **1С / Kaspi / Ozon / WB / Telegram** |
+| `/layout` | Конструктор | No-Code редактор температурных зон и динамическое добавление/удаление стеллажных секций |
+| `/billing` | Биллинг 3PL | Расчёт паллето-дней и операций по поклажедателям, выставление счетов и печать ZPL-II этикеток |
+| `/mobile` | ТСД Кладовщика | Мобильный терминал со сканером (`BarcodeDetector` / эмуляция камеры), **офлайн-очередью** в `localStorage` и идемпотентной синхронизацией |
+
+---
+
+## Демо-аккаунты
+
+| Логин | Пароль | Роль | Доступ |
+| --- | --- | --- | --- |
+| `admin` | `admin123` | `admin` | Полный доступ |
+| `dispatcher` | `disp123` | `dispatcher` | Доки, фуры, ASN, заказы, IoT/ANPR, симуляции |
+| `operator` | `oper123` | `operator` | ТСД, отбор, размещение, перемещения, инвентаризация |
+| `client` | `client123` | `client` | Read-only кабинет поклажедателя `KASPI` (изоляция по `tenant_id`) |
 
 ---
 
 ## Быстрый старт (Quickstart)
 
-### 1. Поднять инфраструктуру и FastAPI-бэкенд
 ```bash
 cd /Users/shadiyar/.gemini/antigravity/scratch/waretwin
 docker compose up --build -d
-```
-
-Проверка здоровья (PostgreSQL + Redis + Kafka):
-```bash
 curl http://localhost:8000/api/v1/health
 ```
 
-### 2. Запустить фронтенд (Vue 3 + Vite + Three.js)
+Запуск интеграционных тестов (внутри Docker-контейнера):
+```bash
+docker compose exec -T backend pytest -v
+```
+
+Запуск фронтенда:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Откройте в браузере: `http://localhost:5173`
+
+Открыть в браузере: `http://localhost:5173` (Redis на хосте проброшен на порт `16379`).
 
 ---
 
-## Основные API-эндпоинты
+## CI/CD и Мониторинг
 
-- `GET /api/v1/health` — статус PostgreSQL, Redis и Kafka
-- `GET /api/v1/warehouse/snapshot` — полный снимок склада (доки, 72 адресные ячейки, паллеты, фуры, KPI, последние 25 записей `audit_events`)
-- `POST /api/v1/pallets/{pallet_id}/move` — перемещение паллеты в свободную ячейку (`target_cell_id`, `expected_version`, при конфликте версий возвращает `409 Conflict`)
-- `POST /api/v1/docks/{dock_id}/assign` — назначение фуры `en_route` в свободный док
-- `POST /api/v1/docks/{dock_id}/release` — освобождение дока и отправка фуры (`departed`)
-- `PATCH /api/v1/docks/{dock_id}/maintenance` — переключение техобслуживания дока
-- `POST /api/v1/trucks` — приём новой фуры в рейс (`en_route`)
-- `POST /api/v1/trucks/{truck_id}/advance` — перевод фуры по этапам (`en_route -> docked -> unloading -> departed`)
-- `WS /ws/warehouse` — поток событий в реальном времени из Redis Pub/Sub
+- `docs/ci/github-actions-ci.yml` — автоматическая проверка TypeScript/Vite сборки фронтенда и синтаксиса/импортов Python-бэкенда.
+- `monitoring/prometheus.yml` — scrape-конфиг для `backend:8000/metrics`.
+- `monitoring/grafana-dashboard.json` — готовый дашборд: HTTP RPS, p95 latency, активные WS-соединения, Outbox publish rate, Kafka consumed vs DLQ.
