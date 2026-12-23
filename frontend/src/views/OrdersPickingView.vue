@@ -47,14 +47,23 @@ const nextLabel: Record<string, string> = {
         <h1 class="text-xl font-bold text-slate-900">Заказы и Волна отбора (Picking)</h1>
         <p class="text-xs text-slate-500">Управление отгрузками клиентам с построением 3D-маршрута до адресной ячейки</p>
       </div>
-      <button
-        type="button"
-        @click="showModal = true"
-        class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-      >
-        <Plus class="w-4 h-4" />
-        <span>Создать заказ</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <RouterLink
+          to="/ai"
+          class="px-3.5 py-2 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 text-xs font-semibold flex items-center gap-1.5"
+        >
+          <Route class="w-4 h-4" />
+          <span>Волна отбора в 3D</span>
+        </RouterLink>
+        <button
+          type="button"
+          @click="showModal = true"
+          class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+        >
+          <Plus class="w-4 h-4" />
+          <span>Создать заказ</span>
+        </button>
+      </div>
     </div>
 
     <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">

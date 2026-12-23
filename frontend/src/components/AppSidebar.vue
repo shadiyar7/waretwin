@@ -14,6 +14,7 @@ import {
   Radio,
   Receipt,
   Smartphone,
+  Sparkles,
 } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useWarehouseStore } from '../stores/warehouse'
@@ -36,6 +37,7 @@ const navItems = [
   { to: '/orders', label: 'Заказы и Отбор', icon: ClipboardList, badge: () => store.openOrdersCount || null },
   { to: '/inventory', label: 'Остатки и Стеллажи', icon: Layers, badge: () => null },
   { to: '/analytics', label: 'Аналитика и What-If', icon: BarChart3, badge: () => null },
+  { to: '/ai', label: 'AI-Оптимизация', icon: Sparkles, badge: () => null },
   { to: '/layout', label: 'Конструктор', icon: LayoutGrid, badge: () => null },
   { to: '/billing', label: 'Биллинг 3PL', icon: Receipt, badge: () => null },
   { to: '/mobile', label: 'ТСД Кладовщика', icon: Smartphone, badge: () => null },

@@ -428,3 +428,75 @@ class HealthResponse(BaseModel):
     kafka: str
     worker: str
     outbox_pending: int
+
+
+class WaveWaypoint(BaseModel):
+    x: float
+    y: float
+    z: float
+
+
+class WaveRouteStop(BaseModel):
+    order_id: int
+    order_code: str
+    customer: str
+    priority: str
+    sku: str
+    qty: int
+    cell_code: str
+    x: float
+    y: float
+    z: float
+    distance_from_prev_m: float
+
+
+class WaveRouteResponse(BaseModel):
+    stops: list[WaveRouteStop]
+    waypoints: list[WaveWaypoint]
+    stop_cells: list[str]
+    naive_distance_m: float
+    optimized_distance_m: float
+    saved_distance_m: float
+    saved_pct: float
+    estimated_time_min: float
+
+
+class SlottingRecommendation(BaseModel):
+    pallet_id: int
+    pallet_code: str
+    sku: str
+    sku_name: str
+    abc_class: str
+    storage_regime: str
+    weight_kg: float
+    from_cell: str
+    to_cell_id: int
+    to_cell: str
+    pallet_version: int
+    estimated_meters_saved_week: float
+    reason: str
+
+
+class SafetyStockItem(BaseModel):
+    sku: str
+    sku_name: str
+    abc_class: str
+    storage_regime: str
+    current_qty: int
+    threshold_qty: int
+    avg_daily_demand: float
+    days_of_cover: float
+    status: Literal["critical", "warning", "ok"]
+    recommended_order_qty: int
+    pallet_count: int
+
+
+class CopilotRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+
+
+class CopilotResponse(BaseModel):
+    answer: str
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    highlight_cells: list[str] = Field(default_factory=list)
+    suggested_action: str | None = None

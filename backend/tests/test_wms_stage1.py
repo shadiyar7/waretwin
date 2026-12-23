@@ -348,3 +348,36 @@ def test_billing_invoices_and_zpl_label() -> None:
         lbl = r_lbl.json()
         assert lbl["zpl"].startswith("^XA") and lbl["zpl"].endswith("^XZ")
         assert p["code"] in lbl["zpl"]
+
+
+def test_ai_wave_slotting_safety_and_copilot() -> None:
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        tok = _login(client, "admin", "admin123")
+        hdr = _headers(tok)
+
+        # Ensure at least 2 active orders so wave optimizer produces stops & waypoints
+        r_wave = client.post("/api/v1/ai/wave-route", headers=_headers(tok, f"pytest-wave-{uuid.uuid4()}"))
+        assert r_wave.status_code == 200, r_wave.text
+        wave = r_wave.json()
+        assert "naive_distance_m" in wave and "optimized_distance_m" in wave
+        assert wave["optimized_distance_m"] <= wave["naive_distance_m"] + 0.1
+
+        r_slot = client.get("/api/v1/ai/slotting", headers=hdr)
+        assert r_slot.status_code == 200, r_slot.text
+        assert isinstance(r_slot.json(), list)
+
+        r_ss = client.get("/api/v1/ai/safety-stock", headers=hdr)
+        assert r_ss.status_code == 200, r_ss.text
+        ss = r_ss.json()
+        assert len(ss) > 0
+        assert ss[0]["status"] in ("critical", "warning", "ok")
+
+        r_cop = client.post(
+            "/api/v1/ai/copilot",
+            json={"question": "Какие срочные заказы и FEFO?"},
+            headers=_headers(tok, f"pytest-cop-{uuid.uuid4()}"),
+        )
+        assert r_cop.status_code == 200, r_cop.text
+        cop = r_cop.json()
+        assert len(cop["answer"]) > 10
+        assert isinstance(cop["highlight_cells"], list)

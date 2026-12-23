@@ -316,3 +316,71 @@ export interface HealthResponse {
   worker?: string
   outbox_pending?: number
 }
+
+export interface WaveWaypoint {
+  x: number
+  y: number
+  z: number
+}
+
+export interface WaveRouteStop {
+  order_id: number
+  order_code: string
+  customer: string
+  priority: string
+  sku: string
+  qty: number
+  cell_code: string
+  x: number
+  y: number
+  z: number
+  distance_from_prev_m: number
+}
+
+export interface WaveRouteResponse {
+  stops: WaveRouteStop[]
+  waypoints: WaveWaypoint[]
+  stop_cells: string[]
+  naive_distance_m: number
+  optimized_distance_m: number
+  saved_distance_m: number
+  saved_pct: number
+  estimated_time_min: number
+}
+
+export interface SlottingRecommendation {
+  pallet_id: number
+  pallet_code: string
+  sku: string
+  sku_name: string
+  abc_class: string
+  storage_regime: string
+  weight_kg: number
+  from_cell: string
+  to_cell_id: number
+  to_cell: string
+  pallet_version: number
+  estimated_meters_saved_week: number
+  reason: string
+}
+
+export interface SafetyStockItem {
+  sku: string
+  sku_name: string
+  abc_class: string
+  storage_regime: string
+  current_qty: number
+  threshold_qty: number
+  avg_daily_demand: number
+  days_of_cover: number
+  status: 'critical' | 'warning' | 'ok'
+  recommended_order_qty: number
+  pallet_count: number
+}
+
+export interface CopilotResponse {
+  answer: string
+  metrics: Record<string, unknown>
+  highlight_cells: string[]
+  suggested_action?: string | null
+}

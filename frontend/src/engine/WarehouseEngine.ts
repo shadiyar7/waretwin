@@ -10,6 +10,7 @@ import type {
   Truck,
   VisualMode,
   WarehouseSnapshot,
+  WaveWaypoint,
 } from '../types/wms'
 
 export interface EngineCallbacks {
@@ -68,6 +69,8 @@ export class WarehouseEngine {
   private roofGroup = new THREE.Group()
   private heatOverlayGroup = new THREE.Group()
   private pickRouteGroup = new THREE.Group()
+  private highlightGroup = new THREE.Group()
+  private highlightRings: THREE.Mesh[] = []
   private roofMaterials: THREE.MeshStandardMaterial[] = []
 
   // Instanced meshes (single draw call each)
@@ -88,6 +91,9 @@ export class WarehouseEngine {
   private selection: Selection = null
   private visualMode: VisualMode = 'zones'
   private pickRouteCellCode: string | null = null
+  private multiStopWaypoints: WaveWaypoint[] = []
+  private multiStopCells: string[] = []
+  private highlightedCellCodes: string[] = []
   private roofCutaway = false
   private cutawayProgress = 0
   private layoutBuiltForWarehouseId: number | null = null
@@ -217,6 +223,7 @@ export class WarehouseEngine {
     this.syncTrucks(snap.trucks, snap.docks)
     this.syncAgvs(snap.agvs ?? [])
     this.rebuildPickRoute()
+    this.rebuildHighlightRings()
   }
 
   public setSelection(sel: Selection): void {
@@ -233,12 +240,35 @@ export class WarehouseEngine {
 
   public setPickRoute(cellCode: string | null): void {
     this.pickRouteCellCode = cellCode
+    if (cellCode) {
+      this.multiStopWaypoints = []
+      this.multiStopCells = []
+    }
     this.rebuildPickRoute()
     if (cellCode && this.snapshot) {
       const cell = this.snapshot.cells.find((c) => c.code === cellCode)
       if (cell) {
         this.focusPoint(cell.x, cell.y, cell.z)
       }
+    }
+  }
+
+  public setMultiStopRoute(waypoints: WaveWaypoint[], stopCells: string[]): void {
+    this.multiStopWaypoints = waypoints
+    this.multiStopCells = stopCells
+    if (waypoints.length > 0) {
+      this.pickRouteCellCode = null
+      this.setCameraPreset('top')
+    }
+    this.rebuildPickRoute()
+  }
+
+  public setHighlightedCells(cellCodes: string[]): void {
+    this.highlightedCellCodes = cellCodes
+    this.rebuildHighlightRings()
+    if (cellCodes.length > 0 && this.snapshot) {
+      const first = this.snapshot.cells.find((c) => c.code === cellCodes[0])
+      if (first) this.focusPoint(first.x, first.y, first.z)
     }
   }
 
@@ -305,6 +335,8 @@ export class WarehouseEngine {
     this.roofGroup = new THREE.Group()
     this.heatOverlayGroup = new THREE.Group()
     this.pickRouteGroup = new THREE.Group()
+    this.highlightGroup = new THREE.Group()
+    this.highlightRings = []
     this.roofMaterials = []
     this.dockHitMeshes.clear()
     this.dockLampMaterials.clear()
@@ -385,6 +417,7 @@ export class WarehouseEngine {
     this.heatOverlayGroup.visible = this.visualMode === 'heatmap'
     this.rootGroup.add(this.heatOverlayGroup)
     this.rootGroup.add(this.pickRouteGroup)
+    this.rootGroup.add(this.highlightGroup)
 
     // Lower plinth walls
     const plinthMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 })
@@ -587,7 +620,60 @@ export class WarehouseEngine {
       this.pickRouteGroup.remove(c)
       this.disposeObject3D(c)
     }
-    if (!this.pickRouteCellCode || !this.snapshot) return
+    if (!this.snapshot) return
+
+    if (this.multiStopWaypoints.length >= 2) {
+      const pts = this.multiStopWaypoints.map((w) => new THREE.Vector3(w.x, w.y, w.z))
+      // Deduplicate consecutive identical points so CatmullRomCurve3 stays well-conditioned
+      const cleanPts: THREE.Vector3[] = []
+      for (const p of pts) {
+        if (cleanPts.length === 0 || cleanPts[cleanPts.length - 1].distanceToSquared(p) > 0.01) {
+          cleanPts.push(p)
+        }
+      }
+      if (cleanPts.length >= 2) {
+        const curve = new THREE.CatmullRomCurve3(cleanPts, false, 'catmullrom', 0.12)
+        const tube = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, Math.min(220, cleanPts.length * 10), 0.24, 10, false),
+          new THREE.MeshStandardMaterial({
+            color: 0x06b6d4,
+            emissive: 0x06b6d4,
+            emissiveIntensity: 1.45,
+          }),
+        )
+        this.pickRouteGroup.add(tube)
+      }
+
+      const cellMap = new Map(this.snapshot.cells.map((c) => [c.code, c]))
+      this.multiStopCells.forEach((code, idx) => {
+        const cell = cellMap.get(code)
+        if (!cell) return
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.05, 1.55, 24),
+          new THREE.MeshBasicMaterial({
+            color: idx === 0 ? 0x10b981 : 0x06b6d4,
+            side: THREE.DoubleSide,
+          }),
+        )
+        ring.rotation.x = -Math.PI / 2
+        ring.position.set(cell.x, cell.y + 1.18, cell.z)
+        this.pickRouteGroup.add(ring)
+
+        const pin = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 12, 12),
+          new THREE.MeshStandardMaterial({
+            color: idx === 0 ? 0x10b981 : 0x0284c7,
+            emissive: idx === 0 ? 0x10b981 : 0x0284c7,
+            emissiveIntensity: 1.2,
+          }),
+        )
+        pin.position.set(cell.x, cell.y + 1.85, cell.z)
+        this.pickRouteGroup.add(pin)
+      })
+      return
+    }
+
+    if (!this.pickRouteCellCode) return
     const cell = this.snapshot.cells.find((c) => c.code === this.pickRouteCellCode)
     if (!cell) return
 
@@ -617,6 +703,35 @@ export class WarehouseEngine {
     ring.rotation.x = -Math.PI / 2
     ring.position.set(cell.x, cell.y + 1.15, cell.z)
     this.pickRouteGroup.add(ring)
+  }
+
+  private rebuildHighlightRings(): void {
+    while (this.highlightGroup.children.length > 0) {
+      const c = this.highlightGroup.children[0]
+      this.highlightGroup.remove(c)
+      this.disposeObject3D(c)
+    }
+    this.highlightRings = []
+    if (!this.snapshot || this.highlightedCellCodes.length === 0) return
+
+    const cellMap = new Map(this.snapshot.cells.map((c) => [c.code, c]))
+    for (const code of this.highlightedCellCodes) {
+      const cell = cellMap.get(code)
+      if (!cell) continue
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.15, 1.65, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xf59e0b,
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+        }),
+      )
+      ring.rotation.x = -Math.PI / 2
+      ring.position.set(cell.x, cell.y + 1.25, cell.z)
+      this.highlightGroup.add(ring)
+      this.highlightRings.push(ring)
+    }
   }
 
   private syncDocks(docks: Dock[]): void {
@@ -1060,6 +1175,13 @@ export class WarehouseEngine {
         const goal = this.tempObj.position.set(av.targetPos.x, 0.22, av.targetPos.z + patrolZ)
         av.group.position.lerp(goal, Math.min(1, dt * 2.2))
         av.beaconMat.emissiveIntensity = 1.1 + Math.sin(this.elapsed * 5 + av.phaseOffset) * 0.5
+      }
+
+      if (this.highlightRings.length > 0) {
+        const pulse = 1.0 + Math.sin(this.elapsed * 4.5) * 0.14
+        for (const r of this.highlightRings) {
+          r.scale.set(pulse, pulse, 1)
+        }
       }
 
       if (this.flyTargetCam && this.flyTargetLook) {

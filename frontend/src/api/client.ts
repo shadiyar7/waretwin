@@ -2,16 +2,20 @@ import type {
   AnalyticsOverview,
   AsnNotice,
   BillingInvoice,
+  CopilotResponse,
   Dock,
   HealthResponse,
   OutboundOrder,
   Pallet,
   PalletLabel,
+  SafetyStockItem,
+  SlottingRecommendation,
   StorageCell,
   TenantBillingSummary,
   Truck,
   WarehouseSnapshot,
   WarehouseZone,
+  WaveRouteResponse,
 } from '../types/wms'
 
 export class ApiError extends Error {
@@ -162,4 +166,12 @@ export const wmsApi = {
       body: JSON.stringify({ tenant_id: tenantId, period_days: periodDays }),
     }),
   getPalletLabel: (palletId: number) => request<PalletLabel>(`/api/v1/pallets/${palletId}/label`),
+  computeWaveRoute: () => request<WaveRouteResponse>('/api/v1/ai/wave-route', { method: 'POST' }),
+  getSlotting: () => request<SlottingRecommendation[]>('/api/v1/ai/slotting'),
+  getSafetyStock: () => request<SafetyStockItem[]>('/api/v1/ai/safety-stock'),
+  askCopilot: (question: string) =>
+    request<CopilotResponse>('/api/v1/ai/copilot', {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }),
 }

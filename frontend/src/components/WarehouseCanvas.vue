@@ -30,6 +30,8 @@ onMounted(() => {
     engine.setVisualMode(store.visualMode)
     engine.setSelection(store.selection)
     engine.setPickRoute(store.activePickRouteCell)
+    engine.setMultiStopRoute(store.waveRouteWaypoints, store.waveRouteCells)
+    engine.setHighlightedCells(store.highlightedCells)
   } catch {
     store.switchTo2DFallback('WebGL не поддерживается — включён 2D-режим')
   }
@@ -72,6 +74,20 @@ watch(
 )
 
 watch(
+  () => [store.waveRouteWaypoints, store.waveRouteCells] as const,
+  ([pts, cells]) => {
+    engine?.setMultiStopRoute(pts, cells)
+  },
+)
+
+watch(
+  () => store.highlightedCells,
+  (cells) => {
+    engine?.setHighlightedCells(cells)
+  },
+)
+
+watch(
   () => store.selection,
   (sel) => {
     engine?.setSelection(sel)
@@ -108,6 +124,26 @@ onBeforeUnmount(() => {
       <Route class="w-4 h-4 text-emerald-600" />
       <span>Маршрут отбора {{ store.activePickOrderCode }} → ячейка <b class="font-mono">{{ store.activePickRouteCell }}</b></span>
       <button @click="store.clearPickRoute()" class="p-0.5 rounded-full hover:bg-emerald-200/60 cursor-pointer">
+        <X class="w-3.5 h-3.5" />
+      </button>
+    </div>
+    <div
+      v-else-if="store.waveRouteWaypoints.length >= 2"
+      class="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-full px-4 py-1.5 flex items-center gap-2.5 text-xs font-semibold text-cyan-950 border-cyan-300"
+    >
+      <Route class="w-4 h-4 text-cyan-600" />
+      <span>Волна отбора (TSP): <b>{{ store.waveRouteCells.length }}</b> точек ({{ store.waveRouteCells.join(' → ') }})</span>
+      <button @click="store.clearPickRoute()" class="p-0.5 rounded-full hover:bg-cyan-200/60 cursor-pointer">
+        <X class="w-3.5 h-3.5" />
+      </button>
+    </div>
+    <div
+      v-else-if="store.highlightedCells.length > 0"
+      class="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-full px-4 py-1.5 flex items-center gap-2.5 text-xs font-semibold text-amber-950 border-amber-300"
+    >
+      <Route class="w-4 h-4 text-amber-600" />
+      <span>Подсветка AI: <b class="font-mono">{{ store.highlightedCells.join(', ') }}</b></span>
+      <button @click="store.clearPickRoute()" class="p-0.5 rounded-full hover:bg-amber-200/60 cursor-pointer">
         <X class="w-3.5 h-3.5" />
       </button>
     </div>

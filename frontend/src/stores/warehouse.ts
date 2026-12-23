@@ -9,6 +9,7 @@ import type {
   Selection,
   VisualMode,
   WarehouseSnapshot,
+  WaveWaypoint,
   WmsLivePatchMessage,
 } from '../types/wms'
 
@@ -37,6 +38,9 @@ export const useWarehouseStore = defineStore('warehouse', () => {
   const cameraPreset = ref<CameraPreset>('iso')
   const activePickRouteCell = ref<string | null>(null)
   const activePickOrderCode = ref<string | null>(null)
+  const waveRouteWaypoints = ref<WaveWaypoint[]>([])
+  const waveRouteCells = ref<string[]>([])
+  const highlightedCells = ref<string[]>([])
   const viewMode = ref<'3d' | '2d'>('3d')
   const wsConnected = ref(false)
   const loading = ref(false)
@@ -351,6 +355,8 @@ export const useWarehouseStore = defineStore('warehouse', () => {
   function highlightOrderIn3D(order: OutboundOrder) {
     roofCutaway.value = true
     viewMode.value = '3d'
+    waveRouteWaypoints.value = []
+    waveRouteCells.value = []
     activePickOrderCode.value = order.code
     activePickRouteCell.value = order.source_cell_code
     if (order.pallet_id) {
@@ -358,9 +364,27 @@ export const useWarehouseStore = defineStore('warehouse', () => {
     }
   }
 
+  function showWaveIn3D(waypoints: WaveWaypoint[], stopCells: string[]) {
+    roofCutaway.value = true
+    viewMode.value = '3d'
+    activePickRouteCell.value = null
+    activePickOrderCode.value = null
+    waveRouteWaypoints.value = waypoints
+    waveRouteCells.value = stopCells
+  }
+
+  function highlightCellsIn3D(cellCodes: string[]) {
+    roofCutaway.value = true
+    viewMode.value = '3d'
+    highlightedCells.value = cellCodes
+  }
+
   function clearPickRoute() {
     activePickRouteCell.value = null
     activePickOrderCode.value = null
+    waveRouteWaypoints.value = []
+    waveRouteCells.value = []
+    highlightedCells.value = []
   }
 
   function switchTo2DFallback(reason?: string) {
@@ -387,6 +411,9 @@ export const useWarehouseStore = defineStore('warehouse', () => {
     cameraPreset,
     activePickRouteCell,
     activePickOrderCode,
+    waveRouteWaypoints,
+    waveRouteCells,
+    highlightedCells,
     viewMode,
     wsConnected,
     loading,
@@ -418,6 +445,8 @@ export const useWarehouseStore = defineStore('warehouse', () => {
     addRackBay,
     deleteEmptyCell,
     highlightOrderIn3D,
+    showWaveIn3D,
+    highlightCellsIn3D,
     clearPickRoute,
     switchTo2DFallback,
   }
