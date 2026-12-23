@@ -5,8 +5,10 @@ import type {
   HealthResponse,
   OutboundOrder,
   Pallet,
+  StorageCell,
   Truck,
   WarehouseSnapshot,
+  WarehouseZone,
 } from '../types/wms'
 
 export class ApiError extends Error {
@@ -133,5 +135,19 @@ export const wmsApi = {
     request<{ status: string; scenario: string; message: string }>('/api/v1/simulate/scenario', {
       method: 'POST',
       body: JSON.stringify({ scenario }),
+    }),
+  updateZone: (zoneId: number, patch: { name?: string; temp_regime?: string; max_weight_kg?: number }) =>
+    request<WarehouseZone>(`/api/v1/layout/zones/${zoneId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  addRackBay: (body: { zone: string; aisle: number; bay: number; x: number; z: number }) =>
+    request<StorageCell[]>('/api/v1/layout/racks', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteEmptyCell: (cellId: number) =>
+    request<{ deleted: string }>(`/api/v1/layout/cells/${cellId}`, {
+      method: 'DELETE',
     }),
 }

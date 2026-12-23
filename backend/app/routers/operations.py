@@ -18,6 +18,7 @@ from ..models import (
     Truck,
     User,
     Warehouse,
+    WarehouseZone,
 )
 from ..outbox import compute_kpis, enqueue_outbox, save_idempotency
 from ..schemas import (
@@ -222,6 +223,8 @@ async def create_asn(
         sku_name=body.sku_name,
         expected_qty=body.expected_qty,
         received_qty=0,
+        storage_regime=body.storage_regime,
+        weight_kg=body.weight_kg,
         status="expected",
     )
     db.add(asn)
@@ -336,15 +339,38 @@ async def putaway_asn(
     if asn.status != "arrived":
         raise HTTPException(status_code=409, detail="Разместить можно только прибывшую поставку (arrived)")
 
-    free_cell = await db.scalar(
-        select(StorageCell)
-        .where(StorageCell.warehouse_id == asn.warehouse_id, StorageCell.occupied.is_(False))
-        .order_by(StorageCell.level, StorageCell.code)
-        .limit(1)
-        .with_for_update()
+    # Match zone temp_regime & tier weight limit for Putaway
+    compat_zones = list(
+        await db.scalars(
+            select(WarehouseZone.code).where(
+                WarehouseZone.warehouse_id == asn.warehouse_id,
+                WarehouseZone.temp_regime == asn.storage_regime,
+            )
+        )
     )
+    free_cell_stmt = select(StorageCell).where(
+        StorageCell.warehouse_id == asn.warehouse_id,
+        StorageCell.occupied.is_(False),
+        StorageCell.max_weight_kg >= asn.weight_kg,
+    )
+    if compat_zones:
+        free_cell_stmt = free_cell_stmt.where(StorageCell.zone.in_(compat_zones))
+    free_cell = await db.scalar(free_cell_stmt.order_by(StorageCell.level, StorageCell.code).limit(1).with_for_update())
     if not free_cell:
-        raise HTTPException(status_code=409, detail="На складе нет свободных ячеек для размещения")
+        # Fallback to any free cell respecting weight limit if regime-specific zone is full
+        free_cell = await db.scalar(
+            select(StorageCell)
+            .where(
+                StorageCell.warehouse_id == asn.warehouse_id,
+                StorageCell.occupied.is_(False),
+                StorageCell.max_weight_kg >= asn.weight_kg,
+            )
+            .order_by(StorageCell.level, StorageCell.code)
+            .limit(1)
+            .with_for_update()
+        )
+    if not free_cell:
+        raise HTTPException(status_code=409, detail="На складе нет подходящих свободных ячеек для размещения")
 
     last_pal_id = (await db.scalar(select(Pallet.id).order_by(desc(Pallet.id)).limit(1))) or 0
     pallet_code = f"PAL-{1001 + last_pal_id}"
@@ -358,8 +384,11 @@ async def putaway_asn(
         qty=asn.expected_qty,
         status="stored",
         cell_id=free_cell.id,
+        tenant_id=asn.tenant_id,
         lot_number=f"LOT-{asn.code}",
         abc_class="A" if asn.sku in ("SKU-101", "SKU-309") else "B",
+        storage_regime=asn.storage_regime,
+        weight_kg=asn.weight_kg,
         frozen=False,
     )
     db.add(pallet)
@@ -453,6 +482,7 @@ async def create_order(
         return cached
 
     wh = await _get_warehouse(db)
+    # FEFO (First Expired, First Out) automatic pallet selection
     pallet = await db.scalar(
         select(Pallet)
         .where(
@@ -461,14 +491,14 @@ async def create_order(
             Pallet.sku == body.sku,
             Pallet.qty >= 1,
         )
-        .order_by(Pallet.id)
+        .order_by(Pallet.expiry_date.asc().nulls_last(), Pallet.id.asc())
         .limit(1)
     )
     if not pallet:
         pallet = await db.scalar(
             select(Pallet)
             .where(Pallet.warehouse_id == wh.id, Pallet.frozen.is_(False), Pallet.qty >= 1)
-            .order_by(Pallet.id)
+            .order_by(Pallet.expiry_date.asc().nulls_last(), Pallet.id.asc())
             .limit(1)
         )
     if not pallet:

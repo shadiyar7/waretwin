@@ -91,6 +91,7 @@ export class WarehouseEngine {
   private roofCutaway = false
   private cutawayProgress = 0
   private layoutBuiltForWarehouseId: number | null = null
+  private layoutCellCount = 0
 
   private raycaster = new THREE.Raycaster()
   private pointer = new THREE.Vector2()
@@ -201,9 +202,13 @@ export class WarehouseEngine {
     if (this.disposed) return
     this.snapshot = snap
 
-    if (this.layoutBuiltForWarehouseId !== snap.warehouse.id) {
+    if (
+      this.layoutBuiltForWarehouseId !== snap.warehouse.id ||
+      this.layoutCellCount !== snap.cells.length
+    ) {
       this.buildStaticWarehouse(snap)
       this.layoutBuiltForWarehouseId = snap.warehouse.id
+      this.layoutCellCount = snap.cells.length
     }
 
     this.syncDocks(snap.docks)

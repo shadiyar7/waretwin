@@ -36,6 +36,11 @@ const router = createRouter({
       component: () => import('../views/AnalyticsView.vue'),
     },
     {
+      path: '/layout',
+      name: 'layout',
+      component: () => import('../views/LayoutEditorView.vue'),
+    },
+    {
       path: '/mobile',
       name: 'mobile',
       component: () => import('../views/MobileTsdView.vue'),

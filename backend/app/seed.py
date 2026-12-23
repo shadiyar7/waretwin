@@ -17,6 +17,7 @@ from .models import (
     Truck,
     User,
     Warehouse,
+    WarehouseZone,
 )
 
 SKUS = [
@@ -321,5 +322,41 @@ async def seed_business_core(session: AsyncSession) -> None:
                 User(username="client", full_name="Кабинет Kaspi Retail", password_hash=hash_password("client123"), role="client", tenant_id=kaspi_id),
             ]
         )
+
+    wh = await session.scalar(select(Warehouse).order_by(Warehouse.id).limit(1))
+    if wh:
+        zone_count = await session.scalar(select(func.count()).select_from(WarehouseZone))
+        if not zone_count:
+            session.add_all(
+                [
+                    WarehouseZone(warehouse_id=wh.id, code="A", name="Сухая зона (Электроника/Тара)", temp_regime="dry", max_weight_kg=1000.0, color_hex="#3b82f6"),
+                    WarehouseZone(warehouse_id=wh.id, code="B", name="Охлаждение (+4°C)", temp_regime="chilled", max_weight_kg=800.0, color_hex="#06b6d4"),
+                    WarehouseZone(warehouse_id=wh.id, code="C", name="Заморозка (-18°C / Фарма)", temp_regime="frozen", max_weight_kg=600.0, color_hex="#10b981"),
+                ]
+            )
+            await session.flush()
+
+    for c in await session.scalars(select(StorageCell)):
+        target_w = 1000.0 if c.level == 1 else (750.0 if c.level == 2 else 500.0)
+        if c.max_weight_kg == 1000.0 and c.level > 1:
+            c.max_weight_kg = target_w
+
+    for p in pallets:
+        if p.sku == "SKU-309" and p.storage_regime == "dry":
+            p.storage_regime = "frozen"
+            p.weight_kg = 280.0
+        elif p.sku == "SKU-412" and p.storage_regime == "dry":
+            p.storage_regime = "chilled"
+            p.weight_kg = 320.0
+        elif p.sku == "SKU-204" and p.weight_kg == 350.0:
+            p.weight_kg = 620.0
+
+    for a in await session.scalars(select(AsnNotice)):
+        if a.sku == "SKU-309" and a.storage_regime == "dry":
+            a.storage_regime = "frozen"
+            a.weight_kg = 280.0
+        elif a.sku == "SKU-412" and a.storage_regime == "dry":
+            a.storage_regime = "chilled"
+            a.weight_kg = 320.0
 
     await session.commit()

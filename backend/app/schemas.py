@@ -57,6 +57,32 @@ class WarehouseOut(BaseModel):
     height_m: float
 
 
+class WarehouseZoneOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    warehouse_id: int
+    code: str
+    name: str
+    temp_regime: str
+    max_weight_kg: float
+    color_hex: str
+
+
+class ZoneUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=96)
+    temp_regime: Literal["dry", "chilled", "frozen"] | None = None
+    max_weight_kg: float | None = Field(default=None, ge=100, le=5000)
+
+
+class RackCreateRequest(BaseModel):
+    zone: str = Field(min_length=1, max_length=8)
+    aisle: int = Field(default=1, ge=1, le=9)
+    bay: int = Field(ge=1, le=9)
+    x: float
+    z: float
+
+
 class DockOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -84,6 +110,7 @@ class StorageCellOut(BaseModel):
     x: float
     y: float
     z: float
+    max_weight_kg: float = 1000.0
     occupied: bool
 
 
@@ -102,6 +129,8 @@ class PalletOut(BaseModel):
     lot_number: str = "LOT-2026-A"
     expiry_date: str | None = None
     abc_class: str = "B"
+    storage_regime: str = "dry"
+    weight_kg: float = 350.0
     frozen: bool = False
     version: int
     updated_at: datetime
@@ -135,6 +164,8 @@ class AsnNoticeOut(BaseModel):
     sku_name: str
     expected_qty: int
     received_qty: int
+    storage_regime: str = "dry"
+    weight_kg: float = 350.0
     status: str
     dock_id: int | None
     pallet_id: int | None
@@ -233,6 +264,7 @@ class LivePatchPayload(BaseModel):
 
 class WarehouseSnapshot(BaseModel):
     warehouse: WarehouseOut
+    zones: list[WarehouseZoneOut] = Field(default_factory=list)
     docks: list[DockOut]
     cells: list[StorageCellOut]
     pallets: list[PalletOut]
@@ -284,6 +316,8 @@ class AsnCreateRequest(BaseModel):
     sku: str = Field(min_length=3, max_length=32)
     sku_name: str = Field(min_length=2, max_length=96)
     expected_qty: int = Field(default=20, ge=1, le=100)
+    storage_regime: Literal["dry", "chilled", "frozen"] = "dry"
+    weight_kg: float = Field(default=350.0, ge=10, le=2000)
 
 
 class AsnActionRequest(BaseModel):

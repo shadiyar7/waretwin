@@ -145,7 +145,10 @@ async function confirmMove() {
                 <span v-if="p.frozen" class="ml-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px]">КАРАНТИН</span>
               </td>
               <td class="py-2.5 px-4"><span class="font-mono text-slate-500">{{ p.sku }}</span> · {{ p.sku_name }}</td>
-              <td class="py-2.5 px-4 font-mono text-[11px] text-slate-600">{{ p.lot_number }} {{ p.expiry_date ? `· до ${p.expiry_date}` : '' }}</td>
+              <td class="py-2.5 px-4 font-mono text-[11px] text-slate-600">
+                <div>{{ p.lot_number }} {{ p.expiry_date ? `· до ${p.expiry_date}` : '' }}</div>
+                <div class="text-[10px] text-slate-400">{{ p.storage_regime ?? 'dry' }} · {{ p.weight_kg ?? 350 }} кг</div>
+              </td>
               <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-slate-100 font-bold">{{ p.abc_class }}</span></td>
               <td class="py-2.5 px-4 font-mono font-semibold text-blue-700">{{ p.cell_id ? cellById.get(p.cell_id)?.code : 'STAGE' }}</td>
               <td class="py-2.5 px-4 tabular-nums font-semibold">{{ p.qty }} шт</td>

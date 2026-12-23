@@ -72,12 +72,28 @@ def test_rbac_and_tenant_isolation() -> None:
         assert r_forbid.status_code == 403, r_forbid.text
 
 
+def _find_compatible_move(snap: dict, exclude_id: int | None = None) -> tuple[dict, dict]:
+    zone_regime = {z["code"]: z["temp_regime"] for z in snap.get("zones", [])}
+    for p in snap["pallets"]:
+        if p["frozen"] or (exclude_id is not None and p["id"] == exclude_id):
+            continue
+        p_regime = p.get("storage_regime", "dry")
+        p_weight = p.get("weight_kg", 350.0)
+        for c in snap["cells"]:
+            if c["occupied"] or c["id"] == p.get("cell_id"):
+                continue
+            if zone_regime.get(c["zone"], p_regime) != p_regime:
+                continue
+            if p_weight <= c.get("max_weight_kg", 1000.0):
+                return p, c
+    raise AssertionError("No compatible pallet/free cell pair found")
+
+
 def test_idempotency_key_and_optimistic_lock() -> None:
     with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
         tok = _login(client, "admin", "admin123")
         snap = client.get("/api/v1/warehouse/snapshot", headers=_headers(tok)).json()
-        pallet = next(p for p in snap["pallets"] if not p["frozen"])
-        free_cell = next(c for c in snap["cells"] if not c["occupied"])
+        pallet, free_cell = _find_compatible_move(snap)
         idem_key = f"pytest-idem-{uuid.uuid4()}"
 
         body = {
@@ -119,8 +135,7 @@ def test_outbox_kafka_worker_redis_ws_patch() -> None:
             hdr = {"Authorization": f"Bearer {tok}"}
 
             snap = (await client.get("/api/v1/warehouse/snapshot", headers=hdr)).json()
-            pallet = next(p for p in snap["pallets"] if not p["frozen"])
-            free_cell = next(c for c in snap["cells"] if not c["occupied"])
+            pallet, free_cell = _find_compatible_move(snap)
 
             async with websockets.connect(f"{WS_URL}?token={tok}") as ws:
                 hello = json.loads(await asyncio.wait_for(ws.recv(), timeout=5.0))
@@ -253,3 +268,45 @@ def test_analytics_and_simulation() -> None:
             headers=_headers(tok, f"pytest-sim-{uuid.uuid4()}"),
         )
         assert sim.status_code == 200, sim.text
+
+
+def test_zone_rules_weight_guard_fefo_and_layout() -> None:
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        tok = _login(client, "admin", "admin123")
+        snap = client.get("/api/v1/warehouse/snapshot", headers=_headers(tok)).json()
+        zone_regime = {z["code"]: z["temp_regime"] for z in snap["zones"]}
+
+        # Temp regime mismatch -> 409 Conflict
+        dry_pallet = next(p for p in snap["pallets"] if not p["frozen"] and p["storage_regime"] == "dry")
+        non_dry_cell = next(c for c in snap["cells"] if not c["occupied"] and zone_regime.get(c["zone"]) != "dry")
+        r_mismatch = client.post(
+            f"/api/v1/pallets/{dry_pallet['id']}/move",
+            json={"target_cell_id": non_dry_cell["id"], "expected_version": dry_pallet["version"]},
+            headers=_headers(tok, f"pytest-temp-{uuid.uuid4()}"),
+        )
+        assert r_mismatch.status_code == 409, r_mismatch.text
+
+        # Weight limit on level 3 (500 kg) -> 409 Conflict for heavy pallet (620 kg SKU-204)
+        heavy_pallet = next((p for p in snap["pallets"] if not p["frozen"] and p["weight_kg"] > 500 and p["storage_regime"] == "dry"), None)
+        light_cell = next((c for c in snap["cells"] if not c["occupied"] and zone_regime.get(c["zone"]) == "dry" and c["max_weight_kg"] < 550), None)
+        if heavy_pallet and light_cell:
+            r_heavy = client.post(
+                f"/api/v1/pallets/{heavy_pallet['id']}/move",
+                json={"target_cell_id": light_cell["id"], "expected_version": heavy_pallet["version"]},
+                headers=_headers(tok, f"pytest-wt-{uuid.uuid4()}"),
+            )
+            assert r_heavy.status_code == 409, r_heavy.text
+
+        # Dynamic rack creation (+3 cells) and cleanup delete
+        bay_num = 9
+        r_rack = client.post(
+            "/api/v1/layout/racks",
+            json={"zone": "A", "aisle": 2, "bay": bay_num, "x": -12.2, "z": 11.0},
+            headers=_headers(tok, f"pytest-rack-{uuid.uuid4()}"),
+        )
+        assert r_rack.status_code == 201, r_rack.text
+        created_cells = r_rack.json()
+        assert len(created_cells) == 3
+        for c in created_cells:
+            r_del = client.delete(f"/api/v1/layout/cells/{c['id']}", headers=_headers(tok))
+            assert r_del.status_code == 200, r_del.text

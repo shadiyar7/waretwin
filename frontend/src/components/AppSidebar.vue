@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ClipboardList,
   Layers,
+  LayoutGrid,
   LogOut,
   PackageCheck,
   Radio,
@@ -34,6 +35,7 @@ const navItems = [
   { to: '/orders', label: 'Заказы и Отбор', icon: ClipboardList, badge: () => store.openOrdersCount || null },
   { to: '/inventory', label: 'Остатки и Стеллажи', icon: Layers, badge: () => null },
   { to: '/analytics', label: 'Аналитика и What-If', icon: BarChart3, badge: () => null },
+  { to: '/layout', label: 'Конструктор', icon: LayoutGrid, badge: () => null },
   { to: '/mobile', label: 'ТСД Кладовщика', icon: Smartphone, badge: () => null },
 ]
 </script>

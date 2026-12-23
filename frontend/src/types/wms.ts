@@ -21,6 +21,16 @@ export interface TokenResponse {
   user: User
 }
 
+export interface WarehouseZone {
+  id: number
+  warehouse_id: number
+  code: string
+  name: string
+  temp_regime: 'dry' | 'chilled' | 'frozen' | string
+  max_weight_kg: number
+  color_hex: string
+}
+
 export interface WarehouseInfo {
   id: number
   code: string
@@ -53,6 +63,7 @@ export interface StorageCell {
   x: number
   y: number
   z: number
+  max_weight_kg?: number
   occupied: boolean
 }
 
@@ -69,6 +80,8 @@ export interface Pallet {
   lot_number: string
   expiry_date: string | null
   abc_class: 'A' | 'B' | 'C' | string
+  storage_regime?: 'dry' | 'chilled' | 'frozen' | string
+  weight_kg?: number
   frozen: boolean
   version: number
   updated_at: string
@@ -98,6 +111,8 @@ export interface AsnNotice {
   sku_name: string
   expected_qty: number
   received_qty: number
+  storage_regime?: string
+  weight_kg?: number
   status: 'expected' | 'arrived' | 'putaway_done'
   dock_id: number | null
   pallet_id: number | null
@@ -194,6 +209,7 @@ export interface WmsLivePatchMessage {
 
 export interface WarehouseSnapshot {
   warehouse: WarehouseInfo
+  zones?: WarehouseZone[]
   docks: Dock[]
   cells: StorageCell[]
   pallets: Pallet[]

@@ -49,6 +49,18 @@ class Warehouse(Base):
     height_m: Mapped[float] = mapped_column(Float, nullable=False, default=10.0)
 
 
+class WarehouseZone(Base):
+    __tablename__ = "warehouse_zones"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(8), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(96), nullable=False)
+    temp_regime: Mapped[str] = mapped_column(String(16), nullable=False, default="dry")
+    max_weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=1000.0)
+    color_hex: Mapped[str] = mapped_column(String(16), nullable=False, default="#3b82f6")
+
+
 class Truck(Base):
     __tablename__ = "trucks"
 
@@ -93,6 +105,7 @@ class StorageCell(Base):
     x: Mapped[float] = mapped_column(Float, nullable=False)
     y: Mapped[float] = mapped_column(Float, nullable=False)
     z: Mapped[float] = mapped_column(Float, nullable=False)
+    max_weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=1000.0)
     occupied: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
@@ -111,6 +124,8 @@ class Pallet(Base):
     lot_number: Mapped[str] = mapped_column(String(32), nullable=False, default="LOT-2026-A")
     expiry_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
     abc_class: Mapped[str] = mapped_column(String(4), nullable=False, default="B")
+    storage_regime: Mapped[str] = mapped_column(String(16), nullable=False, default="dry")
+    weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=350.0)
     frozen: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -127,6 +142,8 @@ class AsnNotice(Base):
     sku_name: Mapped[str] = mapped_column(String(96), nullable=False)
     expected_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=20)
     received_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    storage_regime: Mapped[str] = mapped_column(String(16), nullable=False, default="dry")
+    weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=350.0)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="expected")
     dock_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pallet_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

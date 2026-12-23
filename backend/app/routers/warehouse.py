@@ -22,6 +22,7 @@ from ..models import (
     Truck,
     User,
     Warehouse,
+    WarehouseZone,
 )
 from ..outbox import compute_kpis, enqueue_outbox, get_idempotency_record, save_idempotency
 from ..schemas import (
@@ -43,6 +44,7 @@ from ..schemas import (
     TruckOut,
     WarehouseOut,
     WarehouseSnapshot,
+    WarehouseZoneOut,
 )
 
 router = APIRouter()
@@ -120,6 +122,7 @@ async def get_snapshot(
     db: AsyncSession = Depends(get_db),
 ) -> WarehouseSnapshot:
     wh = await _get_warehouse(db)
+    zones = list(await db.scalars(select(WarehouseZone).where(WarehouseZone.warehouse_id == wh.id).order_by(WarehouseZone.code)))
     docks = list(await db.scalars(select(Dock).where(Dock.warehouse_id == wh.id).order_by(Dock.bay_index)))
     cells = list(await db.scalars(select(StorageCell).where(StorageCell.warehouse_id == wh.id).order_by(StorageCell.code)))
     pallets_stmt = select(Pallet).where(Pallet.warehouse_id == wh.id).order_by(Pallet.code)
@@ -150,6 +153,7 @@ async def get_snapshot(
 
     return WarehouseSnapshot(
         warehouse=WarehouseOut.model_validate(wh),
+        zones=[WarehouseZoneOut.model_validate(z) for z in zones],
         docks=[DockOut.model_validate(d) for d in docks],
         cells=[StorageCellOut.model_validate(c) for c in cells],
         pallets=[PalletOut.model_validate(p) for p in pallets],
@@ -202,6 +206,30 @@ async def move_pallet(
         raise HTTPException(status_code=404, detail="Целевая ячейка не найдена")
     if target_cell.occupied:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Ячейка {target_cell.code} уже занята")
+
+    # Zone temperature compatibility & per-tier weight validation
+    target_zone = await db.scalar(
+        select(WarehouseZone).where(
+            WarehouseZone.warehouse_id == pallet.warehouse_id,
+            WarehouseZone.code == target_cell.zone,
+        )
+    )
+    if target_zone and target_zone.temp_regime != pallet.storage_regime:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Несовместимый температурный режим: паллета {pallet.code} ({pallet.storage_regime}) "
+                f"нельзя поместить в зону {target_zone.code} ({target_zone.temp_regime})"
+            ),
+        )
+    if pallet.weight_kg > target_cell.max_weight_kg:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Перегруз яруса: вес паллеты {pallet.weight_kg:.0f} кг превышает лимит "
+                f"ячейки {target_cell.code} ({target_cell.max_weight_kg:.0f} кг)"
+            ),
+        )
 
     changed_cells: list[StorageCell] = []
     from_code = "STAGE"

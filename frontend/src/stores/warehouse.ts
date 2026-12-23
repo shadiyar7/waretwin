@@ -330,6 +330,24 @@ export const useWarehouseStore = defineStore('warehouse', () => {
       await loadAnalytics()
     })
 
+  const updateZone = (zoneId: number, patch: { name?: string; temp_regime?: string; max_weight_kg?: number }) =>
+    runAction(async () => {
+      await wmsApi.updateZone(zoneId, patch)
+      await loadSnapshot()
+    }, 'Параметры зоны обновлены')
+
+  const addRackBay = (body: { zone: string; aisle: number; bay: number; x: number; z: number }) =>
+    runAction(async () => {
+      await wmsApi.addRackBay(body)
+      await loadSnapshot()
+    }, 'Стеллажная секция (+3 ячейки) добавлена')
+
+  const deleteEmptyCell = (cellId: number) =>
+    runAction(async () => {
+      await wmsApi.deleteEmptyCell(cellId)
+      await loadSnapshot()
+    }, 'Пустая ячейка удалена')
+
   function highlightOrderIn3D(order: OutboundOrder) {
     roofCutaway.value = true
     viewMode.value = '3d'
@@ -396,6 +414,9 @@ export const useWarehouseStore = defineStore('warehouse', () => {
     createOrder,
     advanceOrder,
     runScenario,
+    updateZone,
+    addRackBay,
+    deleteEmptyCell,
     highlightOrderIn3D,
     clearPickRoute,
     switchTo2DFallback,

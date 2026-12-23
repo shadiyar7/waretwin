@@ -103,6 +103,7 @@ watch(
         <div class="flex justify-between gap-2"><span class="text-slate-500">SKU</span><span class="font-mono font-semibold">{{ selectedPallet.sku }}</span></div>
         <div class="flex justify-between gap-2"><span class="text-slate-500">Товар</span><span class="font-medium text-right">{{ selectedPallet.sku_name }}</span></div>
         <div class="flex justify-between gap-2"><span class="text-slate-500">Партия</span><span class="font-mono">{{ selectedPallet.lot_number }}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Режим / Вес</span><span class="font-mono">{{ selectedPallet.storage_regime ?? 'dry' }} · {{ selectedPallet.weight_kg ?? 350 }} кг</span></div>
         <div v-if="selectedPallet.expiry_date" class="flex justify-between gap-2"><span class="text-slate-500">Срок годности</span><span class="font-mono">{{ selectedPallet.expiry_date }}</span></div>
         <div class="flex justify-between gap-2"><span class="text-slate-500">Количество</span><span class="font-semibold">{{ selectedPallet.qty }} шт</span></div>
         <div class="flex justify-between gap-2"><span class="text-slate-500">Ячейка</span><span class="font-mono font-semibold text-blue-700">{{ palletCell?.code ?? 'Зона приёмки' }}</span></div>
