@@ -1,5 +1,7 @@
 # WareTwin 3D — Enterprise WMS Digital Twin
 
+[![WareTwin CI](https://github.com/shadiyar7/waretwin/actions/workflows/ci.yml/badge.svg)](https://github.com/shadiyar7/waretwin/actions/workflows/ci.yml)
+
 Чистая MIT-реализация 3D-склада (Digital Twin + реальный WMS-учёт) на **FastAPI + PostgreSQL 16 + Redis 7 + Apache Kafka (KRaft) + Vue 3 + TypeScript + Three.js**.
 
 ---
@@ -8,7 +10,7 @@
 
 - **ACID + Concurrency:** `SELECT ... FOR UPDATE` и Optimistic Locking (`version`) против гонок операторов.
 - **Transactional Outbox + Kafka Worker:** мутации пишутся в `outbox_events` в той же транзакции PostgreSQL; выделенный `worker` читает `FOR UPDATE SKIP LOCKED`, публикует в Kafka (`wms.events`), делает ручной `commit` offset с дедупликацией `event_id` и DLQ (`wms.events.dlq`).
-- **Idempotency & Observability:** заголовок `Idempotency-Key`, структурированные JSON-логи с `X-Request-ID`, Prometheus `/metrics`, Grafana dashboard (`monitoring/grafana-dashboard.json`), GitHub Actions CI (`docs/ci/github-actions-ci.yml`).
+- **Idempotency & Observability:** заголовок `Idempotency-Key`, структурированные JSON-логи с `X-Request-ID`, Prometheus `/metrics`, Grafana dashboard (`monitoring/grafana-dashboard.json`), GitHub Actions CI (`.github/workflows/ci.yml`).
 - **Безопасный Vue 3 + Three.js:** движок `WarehouseEngine.ts` изолирован от Vue Reactivity, использует `InstancedMesh`, тени 2048px, паузу при скрытой вкладке, строгий `dispose()`, режим **«Срез крыши»** и автоматический **2D-фоллбэк** при потере WebGL.
 
 ---
@@ -45,7 +47,8 @@
 ## Быстрый старт (Quickstart)
 
 ```bash
-cd /Users/shadiyar/.gemini/antigravity/scratch/waretwin
+git clone https://github.com/shadiyar7/waretwin.git
+cd waretwin
 docker compose up --build -d
 curl http://localhost:8000/api/v1/health
 ```
@@ -68,6 +71,6 @@ npm run dev
 
 ## CI/CD и Мониторинг
 
-- `docs/ci/github-actions-ci.yml` — автоматическая проверка TypeScript/Vite сборки фронтенда и синтаксиса/импортов Python-бэкенда.
+- `.github/workflows/ci.yml` — автоматическая проверка TypeScript/Vite сборки фронтенда и синтаксиса/импортов Python-бэкенда.
 - `monitoring/prometheus.yml` — scrape-конфиг для `backend:8000/metrics`.
 - `monitoring/grafana-dashboard.json` — готовый дашборд: HTTP RPS, p95 latency, активные WS-соединения, Outbox publish rate, Kafka consumed vs DLQ.

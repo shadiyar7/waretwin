@@ -2,7 +2,7 @@
 
 **Версия:** 2.0 (Business Core)  
 **Лицензия:** MIT  
-**Репозиторий:** `https://github.com/shadi-atasu/waretwin`
+**Репозиторий:** `https://github.com/shadiyar7/waretwin`
 
 ---
 
